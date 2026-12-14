@@ -181,6 +181,16 @@
             <span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
             <span>TG Mini App</span>
           </span>
+
+          <!-- Индикатор статуса синхронизации Cloud Firestore -->
+          <span
+            id="firestoreStatusBadge"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-800 border border-slate-600/80 text-slate-300 text-xs font-extrabold tracking-wide"
+            title="Статус синхронизации с Cloud Firestore (group-5305)"
+          >
+            <span id="firestoreStatusDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+            <span id="firestoreStatusText">Firestore: подключение...</span>
+          </span>
         </div>
 
         <!-- Навигация по 5 раундам -->
@@ -890,164 +900,33 @@
       missOverlay: document.getElementById("missOverlay"),
       missCrossBox: document.getElementById("missCrossBox"),
       bankToast: document.getElementById("bankToast"),
-      bankToastContent: document.getElementById("bankToastContent")
+      bankToastContent: document.getElementById("bankToastContent"),
+
+      firestoreStatusBadge: document.getElementById("firestoreStatusBadge"),
+      firestoreStatusDot: document.getElementById("firestoreStatusDot"),
+      firestoreStatusText: document.getElementById("firestoreStatusText")
     };
+// ... existing code ... -->
+    let missTimeoutId = null;
+    let toastTimeoutId = null;
+    let missTriggerCounter = 0;
 
-    // =========================================================================
-    // 6. ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ РЕНДЕРА И УПРАВЛЕНИЯ СОСТОЯНИЕМ
-    // =========================================================================
-    function getCurrentRoundState() {
-      return state.rounds[state.currentRoundIndex];
-    }
+    function setFirestoreStatus(mode, labelText) {
+      if (!dom.firestoreStatusBadge || !dom.firestoreStatusDot || !dom.firestoreStatusText) return;
+      dom.firestoreStatusText.textContent = labelText;
 
-    function getCurrentRoundData() {
-      return ROUNDS_DATA[state.currentRoundIndex];
-    }
-
-    function ensureValidDuelPair(roundState) {
-      const maxIdx = state.teams.length - 1;
-      if (roundState.duelLeftTeamId > maxIdx) roundState.duelLeftTeamId = 0;
-      if (roundState.duelRightTeamId > maxIdx) roundState.duelRightTeamId = Math.min(1, maxIdx);
-      if (state.teams.length >= 2 && roundState.duelLeftTeamId === roundState.duelRightTeamId) {
-        roundState.duelRightTeamId = roundState.duelLeftTeamId === 0 ? 1 : 0;
-      }
-    }
-
-    function showToast(message, variant = "success") {
-      if (toastTimeoutId) {
-        clearTimeout(toastTimeoutId);
-      }
-      dom.bankToastContent.textContent = message;
-      dom.bankToastContent.className = "toast-animate font-black text-base sm:text-lg px-6 py-3.5 rounded-2xl shadow-2xl text-center border-2 " + (
-        variant === "warn"
-          ? "bg-amber-400 text-slate-950 border-amber-200"
-          : "bg-emerald-400 text-slate-950 border-emerald-200"
-      );
-      dom.bankToast.classList.remove("hidden");
-      void dom.bankToastContent.offsetWidth;
-      toastTimeoutId = setTimeout(() => {
-        dom.bankToast.classList.add("hidden");
-      }, 2100);
-    }
-
-    function updateTelegramBackButtonState() {
-      // На стартовом экране настроек BackButton скрываем; на экране игры показываем для возврата на шаг/экран
-      TelegramBridge.updateBackButton(state.screen === "game");
-    }
-
-    function handleSystemOrScreenBack() {
-      if (state.screen !== "game") return;
-      const roundState = getCurrentRoundState();
-      if (roundState.stage === 2) {
-        roundState.stage = 1;
-        renderAll();
+      if (mode === "online") {
+        dom.firestoreStatusBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-xs font-extrabold tracking-wide";
+        dom.firestoreStatusDot.className = "w-2 h-2 rounded-full bg-emerald-400";
+      } else if (mode === "syncing") {
+        dom.firestoreStatusBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-sky-500/15 border border-sky-400/40 text-sky-300 text-xs font-extrabold tracking-wide";
+        dom.firestoreStatusDot.className = "w-2 h-2 rounded-full bg-sky-400 animate-ping";
       } else {
-        openSetupScreen();
+        dom.firestoreStatusBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-rose-500/15 border border-rose-400/40 text-rose-300 text-xs font-extrabold tracking-wide";
+        dom.firestoreStatusDot.className = "w-2 h-2 rounded-full bg-rose-400";
       }
     }
-
-    function renderSoundButton() {
-      const on = SoundFX.isEnabled();
-      dom.soundIcon.textContent = on ? "🔊" : "🔇";
-      dom.soundLabel.textContent = on ? "Звук: ВКЛ" : "Звук: ВЫКЛ";
-      dom.soundToggleBtn.className =
-        "flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-xl font-bold text-sm sm:text-base border transition-colors shadow " +
-        (on
-          ? "bg-slate-800 hover:bg-slate-700 border-slate-600 text-emerald-300"
-          : "bg-slate-900 hover:bg-slate-800 border-rose-500/50 text-rose-300");
-    }
-
-    // Навигация по 5 раундам сверху
-    function renderRoundNav() {
-      dom.roundNav.innerHTML = "";
-      ROUNDS_DATA.forEach((roundItem, idx) => {
-        const isActive = state.screen === "game" && state.currentRoundIndex === idx;
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.textContent = `Раунд ${roundItem.id}`;
-        btn.className =
-          "px-3 sm:px-4 py-2 rounded-xl font-extrabold text-xs sm:text-sm transition-all border " +
-          (isActive
-            ? "bg-gradient-to-r from-amber-400 to-orange-400 text-slate-950 border-amber-200 shadow-md shadow-amber-500/20 scale-[1.02]"
-            : "bg-slate-800/90 hover:bg-slate-700 text-slate-200 border-slate-700");
-
-        // Мгновенное срабатывание через pointerdown
-        btn.addEventListener("pointerdown", (e) => {
-          e.preventDefault();
-          selectRound(idx);
-        });
-        // Резервный клик для клавиатуры/доступности
-        btn.addEventListener("click", (e) => {
-          if (e.detail === 0) selectRound(idx);
-        });
-
-        dom.roundNav.appendChild(btn);
-      });
-    }
-
-    // Экран настройки команд (2–5 команд)
-    function renderSetupScreen() {
-      dom.setupScreen.classList.remove("hidden");
-      dom.gameScreen.classList.add("hidden");
-
-      document.querySelectorAll(".team-count-btn").forEach((btn) => {
-        const count = Number(btn.dataset.count);
-        const active = count === state.teamCount;
-        btn.className =
-          "team-count-btn py-3.5 sm:py-4 rounded-2xl text-xl sm:text-2xl font-black border-2 transition-all shadow-lg " +
-          (active
-            ? "bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 border-amber-200 scale-[1.03]"
-            : "bg-slate-800/90 hover:bg-slate-700 text-slate-200 border-slate-700");
-      });
-
-      dom.teamInputsContainer.innerHTML = "";
-      for (let i = 0; i < state.teamCount; i++) {
-        const currentTeam = state.teams[i] || { id: i, name: DEFAULT_TEAM_NAMES[i], score: 0 };
-        const wrapper = document.createElement("div");
-        wrapper.className = "flex items-center gap-3 bg-slate-800/80 border border-slate-700 rounded-2xl p-3";
-
-        const badge = document.createElement("span");
-        badge.className = "w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/40 text-sky-300 font-black flex items-center justify-center shrink-0";
-        badge.textContent = String(i + 1);
-
-        const input = document.createElement("input");
-        input.type = "text";
-        input.maxLength = 24;
-        input.value = currentTeam.name;
-        input.placeholder = DEFAULT_TEAM_NAMES[i];
-        input.className = "w-full bg-slate-950/70 border border-slate-600 focus:border-amber-400 focus:outline-none rounded-xl px-3.5 py-2.5 text-white font-bold text-base sm:text-lg";
-        input.addEventListener("input", (e) => {
-          if (!state.teams[i]) {
-            state.teams[i] = { id: i, name: "", score: 0 };
-          }
-          state.teams[i].name = e.target.value;
-        });
-
-        wrapper.appendChild(badge);
-        wrapper.appendChild(input);
-        dom.teamInputsContainer.appendChild(wrapper);
-      }
-    }
-
-    function setTeamCount(count) {
-      state.teamCount = count;
-      const nextTeams = [];
-      for (let i = 0; i < count; i++) {
-        const existing = state.teams[i];
-        nextTeams.push({
-          id: i,
-          name: existing ? existing.name : DEFAULT_TEAM_NAMES[i],
-          score: existing ? existing.score : 0
-        });
-      }
-      state.teams = nextTeams;
-      if (state.activeTeamId >= count) {
-        state.activeTeamId = 0;
-      }
-      state.rounds.forEach((r) => ensureValidDuelPair(r));
-      renderSetupScreen();
-    }
-
+// ... existing code ... -->
     function startGame() {
       // Нормализуем пустые названия команд
       state.teams = state.teams.slice(0, state.teamCount).map((t, idx) => ({
@@ -1061,11 +940,13 @@
       state.screen = "game";
       TelegramBridge.hapticImpact("medium");
       renderAll();
+      syncGameToFirestore();
     }
 
     function openSetupScreen() {
       state.screen = "setup";
       renderAll();
+      syncGameToFirestore();
     }
 
     function selectRound(roundIndex) {
@@ -1076,126 +957,9 @@
       state.rounds[roundIndex].stage = 1;
       TelegramBridge.hapticImpact("light");
       renderAll();
+      syncGameToFirestore();
     }
-
-    // =========================================================================
-    // 7. ЭТАП 1: ДУЭЛЬ КНОПОК
-    // =========================================================================
-    function renderStage1() {
-      const roundData = getCurrentRoundData();
-      const roundState = getCurrentRoundState();
-      ensureValidDuelPair(roundState);
-
-      dom.stage1Section.classList.remove("hidden");
-      dom.stage2Section.classList.add("hidden");
-
-      dom.stage1RoundBadge.textContent = `Раунд ${roundData.id} из ${ROUNDS_DATA.length}`;
-      dom.stage1QuestionText.textContent = roundData.question;
-
-      const leftTeam = state.teams[roundState.duelLeftTeamId] || state.teams[0];
-      const rightTeam = state.teams[roundState.duelRightTeamId] || state.teams[1] || state.teams[0];
-
-      dom.duelLeftTeamName.textContent = leftTeam.name;
-      dom.duelRightTeamName.textContent = rightTeam.name;
-
-      // Селектор дуэлянтов, если команд больше 2
-      if (state.teams.length > 2) {
-        dom.duelMatchupSelector.classList.remove("hidden");
-        renderMatchupPickers(roundState);
-      } else {
-        dom.duelMatchupSelector.classList.add("hidden");
-      }
-
-      const winnerId = roundState.duelWinnerTeamId;
-      const hasWinner = winnerId !== null && winnerId !== undefined;
-
-      // Сброс классов победителя / заблокированной кнопки
-      dom.duelLeftBtn.classList.remove("duel-winner-glow", "opacity-40", "scale-[0.98]");
-      dom.duelRightBtn.classList.remove("duel-winner-glow", "opacity-40", "scale-[0.98]");
-
-      if (!hasWinner) {
-        dom.duelStatusBadge.textContent = "Кнопки готовы к нажатию!";
-        dom.duelStatusBadge.className = "px-3.5 py-1.5 rounded-xl bg-sky-500/15 border border-sky-400/30 text-sky-200 font-extrabold text-xs sm:text-sm";
-        dom.duelLeftBtn.disabled = false;
-        dom.duelRightBtn.disabled = false;
-        dom.duelLeftSubtext.textContent = "Нажмите первым!";
-        dom.duelRightSubtext.textContent = "Нажмите первым!";
-      } else {
-        const winnerTeam = state.teams[winnerId];
-        dom.duelStatusBadge.textContent = `Победитель дуэли: ${winnerTeam ? winnerTeam.name : ""}`;
-        dom.duelStatusBadge.className = "px-3.5 py-1.5 rounded-xl bg-amber-400/25 border border-amber-300 text-amber-200 font-black text-xs sm:text-sm";
-
-        if (winnerId === leftTeam.id) {
-          dom.duelLeftBtn.classList.add("duel-winner-glow");
-          dom.duelLeftSubtext.textContent = "🏆 Победитель! Назначена активной";
-          dom.duelRightBtn.classList.add("opacity-40", "scale-[0.98]");
-          dom.duelRightBtn.disabled = true;
-          dom.duelRightSubtext.textContent = "Кнопка заблокирована";
-        } else if (winnerId === rightTeam.id) {
-          dom.duelRightBtn.classList.add("duel-winner-glow");
-          dom.duelRightSubtext.textContent = "🏆 Победитель! Назначена активной";
-          dom.duelLeftBtn.classList.add("opacity-40", "scale-[0.98]");
-          dom.duelLeftBtn.disabled = true;
-          dom.duelLeftSubtext.textContent = "Кнопка заблокирована";
-        } else {
-          // Если победила команда вне текущей пары — блокируем обе дуэльные кнопки до переигровки
-          dom.duelLeftBtn.disabled = true;
-          dom.duelRightBtn.disabled = true;
-          dom.duelLeftBtn.classList.add("opacity-45");
-          dom.duelRightBtn.classList.add("opacity-45");
-        }
-      }
-    }
-
-    function renderMatchupPickers(roundState) {
-      dom.leftDuelPicker.innerHTML = "";
-      dom.rightDuelPicker.innerHTML = "";
-
-      state.teams.forEach((team) => {
-        const leftChip = document.createElement("button");
-        leftChip.type = "button";
-        leftChip.textContent = team.name;
-        const isLeft = team.id === roundState.duelLeftTeamId;
-        leftChip.className =
-          "px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold border transition-all " +
-          (isLeft
-            ? "bg-sky-400 text-slate-950 border-sky-200 shadow"
-            : "bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600");
-        leftChip.addEventListener("pointerdown", (e) => {
-          e.preventDefault();
-          if (roundState.duelWinnerTeamId !== null) return;
-          roundState.duelLeftTeamId = team.id;
-          if (roundState.duelRightTeamId === team.id) {
-            const alt = state.teams.find((t) => t.id !== team.id);
-            if (alt) roundState.duelRightTeamId = alt.id;
-          }
-          renderStage1();
-        });
-        dom.leftDuelPicker.appendChild(leftChip);
-
-        const rightChip = document.createElement("button");
-        rightChip.type = "button";
-        rightChip.textContent = team.name;
-        const isRight = team.id === roundState.duelRightTeamId;
-        rightChip.className =
-          "px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold border transition-all " +
-          (isRight
-            ? "bg-amber-400 text-slate-950 border-amber-200 shadow"
-            : "bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600");
-        rightChip.addEventListener("pointerdown", (e) => {
-          e.preventDefault();
-          if (roundState.duelWinnerTeamId !== null) return;
-          roundState.duelRightTeamId = team.id;
-          if (roundState.duelLeftTeamId === team.id) {
-            const alt = state.teams.find((t) => t.id !== team.id);
-            if (alt) roundState.duelLeftTeamId = alt.id;
-          }
-          renderStage1();
-        });
-        dom.rightDuelPicker.appendChild(rightChip);
-      });
-    }
-
+// ... existing code ... -->
     function handleDuelPress(side) {
       const roundState = getCurrentRoundState();
       if (state.screen !== "game" || roundState.stage !== 1) return;
@@ -1209,6 +973,7 @@
       TelegramBridge.hapticNotification("success");
       renderStage1();
       renderScoreboard();
+      syncGameToFirestore();
     }
 
     function replayDuel() {
@@ -1216,6 +981,7 @@
       roundState.duelWinnerTeamId = null;
       TelegramBridge.hapticImpact("light");
       renderStage1();
+      syncGameToFirestore();
     }
 
     function openStage2Board() {
@@ -1223,107 +989,20 @@
       roundState.stage = 2;
       TelegramBridge.hapticImpact("medium");
       renderAll();
+      syncGameToFirestore();
     }
-
-    // =========================================================================
-    // 8. ЭТАП 2: ВОПРОС, БАНК РАУНДА И 6 КАРТОЧЕК ОТВЕТОВ
-    // =========================================================================
-    function recalculateBank(roundState, roundData) {
-      roundState.bank = roundData.answers.reduce((sum, ans, idx) => {
-        return sum + (roundState.revealed[idx] ? ans.points : 0);
-      }, 0);
-    }
-
-    function revealAnswerCard(index) {
-      const roundData = getCurrentRoundData();
-      const roundState = getCurrentRoundState();
-      if (state.screen !== "game" || roundState.stage !== 2) return;
-      if (index < 0 || index >= roundData.answers.length) return;
-      if (roundState.revealed[index]) return;
-
+// ... existing code ... -->
       roundState.revealed[index] = true;
       recalculateBank(roundState, roundData);
 
       SoundFX.playCardFlip();
       TelegramBridge.hapticImpact("medium");
       renderStage2();
+      syncGameToFirestore();
     }
-
-    function renderStage2() {
-      const roundData = getCurrentRoundData();
-      const roundState = getCurrentRoundState();
-
-      dom.stage1Section.classList.add("hidden");
-      dom.stage2Section.classList.remove("hidden");
-
-      dom.stage2RoundNum.textContent = String(roundData.id);
-      dom.stage2QuestionText.textContent = roundData.question;
-      dom.roundBankValue.textContent = String(roundState.bank);
-
-      dom.answersGrid.innerHTML = "";
-      roundData.answers.forEach((ans, idx) => {
-        const isFlipped = Boolean(roundState.revealed[idx]);
-        const cardNum = idx + 1;
-
-        const cardEl = document.createElement("div");
-        cardEl.className = "flip-card" + (isFlipped ? " is-flipped" : "");
-        cardEl.setAttribute("role", "button");
-        cardEl.setAttribute("tabindex", "0");
-        cardEl.setAttribute("aria-label", `Ответ ${cardNum}`);
-
-        cardEl.innerHTML = `
-          <div class="flip-card-inner">
-            <!-- Лицевая сторона закрытой карточки -->
-            <div class="flip-card-front bg-gradient-to-r from-indigo-900/90 via-blue-900/85 to-slate-900 border-2 border-sky-400/50 hover:border-amber-400 flex items-center justify-between px-5 sm:px-6 py-4 shadow-lg">
-              <div class="flex items-center gap-4">
-                <span class="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-amber-400 text-slate-950 font-black text-xl sm:text-2xl flex items-center justify-center shadow">
-                  ${cardNum}
-                </span>
-                <span class="text-slate-200 font-extrabold text-base sm:text-xl tracking-wide">
-                  Открыть ответ №${cardNum}
-                </span>
-              </div>
-              <span class="px-3 py-1 rounded-xl bg-slate-950/60 border border-slate-700 text-sky-300 font-black text-sm sm:text-base">
-                ${cardNum}
-              </span>
-            </div>
-
-            <!-- Обратная сторона открытого ответа -->
-            <div class="flip-card-back bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-400 text-slate-950 border-2 border-amber-200 flex items-center justify-between px-5 sm:px-6 py-4 shadow-xl">
-              <div class="flex items-center gap-3.5 pr-3">
-                <span class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-950 text-amber-300 font-black text-base sm:text-lg flex items-center justify-center shrink-0">
-                  ${cardNum}
-                </span>
-                <span class="font-black text-lg sm:text-2xl leading-tight">
-                  ${ans.text}
-                </span>
-              </div>
-              <div class="shrink-0 px-3.5 sm:px-4 py-1.5 rounded-2xl bg-slate-950 text-amber-300 font-black text-xl sm:text-3xl tabular-nums shadow">
-                ${ans.points}
-              </div>
-            </div>
-          </div>
-        `;
-
-        // Мгновенное срабатывание через pointerdown
-        cardEl.addEventListener("pointerdown", (e) => {
-          e.preventDefault();
-          revealAnswerCard(idx);
-        });
-
-        cardEl.addEventListener("keydown", (e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            revealAnswerCard(idx);
-          }
-        });
-
-        dom.answersGrid.appendChild(cardEl);
-      });
-    }
-
+// ... existing code ... -->
     // Кнопка «Промах (X)» — крупный красный крест по центру экрана + звуковой сигнал ошибки
-    function triggerMiss() {
+    function triggerMiss(fromRemote = false) {
       SoundFX.playMissBuzz();
       TelegramBridge.hapticNotification("error");
 
@@ -1339,6 +1018,11 @@
       missTimeoutId = setTimeout(() => {
         dom.missOverlay.classList.add("hidden");
       }, 1150);
+
+      if (!fromRemote) {
+        missTriggerCounter += 1;
+        syncGameToFirestore();
+      }
     }
 
     // Кнопка «Отдать банк команде» — прибавляет банк к активной команде и обнуляет банк
@@ -1363,212 +1047,35 @@
 
       renderStage2();
       renderScoreboard();
+      syncGameToFirestore();
     }
-
-    // =========================================================================
-    // 9. КАРТОЧКИ КОМАНД ВНИЗУ ЭКРАНА
-    // =========================================================================
-    function renderScoreboard() {
-      const activeTeam = state.teams[state.activeTeamId] || state.teams[0];
-      dom.activeTeamIndicator.textContent = activeTeam ? `Активна: ${activeTeam.name}` : "";
-
-      const colsClass =
-        state.teams.length === 2
-          ? "grid-cols-2"
-          : state.teams.length === 3
-            ? "grid-cols-1 sm:grid-cols-3"
-            : state.teams.length === 4
-              ? "grid-cols-2 lg:grid-cols-4"
-              : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5";
-
-      dom.teamsScoreboard.className = `grid gap-2.5 sm:gap-3 ${colsClass}`;
-      dom.teamsScoreboard.innerHTML = "";
-
-      state.teams.forEach((team) => {
-        const isActive = team.id === state.activeTeamId;
-        const card = document.createElement("button");
-        card.type = "button";
-        card.className =
-          "flex items-center justify-between gap-3 px-4 py-3 sm:py-3.5 rounded-2xl border-2 text-left transition-all shadow-lg " +
-          (isActive
-            ? "bg-gradient-to-r from-emerald-500/25 via-teal-500/20 to-slate-900 border-emerald-400 ring-2 ring-emerald-400/50 scale-[1.01]"
-            : "bg-slate-800/80 hover:bg-slate-800 border-slate-700 text-slate-200");
-
-        card.innerHTML = `
-          <div class="min-w-0">
-            <div class="flex items-center gap-1.5">
-              ${isActive ? '<span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"></span>' : ""}
-              <span class="font-extrabold text-sm sm:text-lg truncate ${isActive ? "text-emerald-200" : "text-white"}">
-                ${team.name}
-              </span>
-            </div>
-            <span class="text-[11px] uppercase tracking-wider font-bold ${isActive ? "text-emerald-300" : "text-slate-400"}">
-              ${isActive ? "Активная команда" : "Нажмите для выбора"}
-            </span>
-          </div>
-          <div class="shrink-0 px-3 py-1 rounded-xl font-black text-xl sm:text-2xl tabular-nums ${
-            isActive ? "bg-emerald-400 text-slate-950" : "bg-slate-950/70 text-amber-300 border border-slate-700"
-          }">
-            ${team.score}
-          </div>
-        `;
-
+// ... existing code ... -->
         // Мгновенный выбор активной команды при касании/клике
         card.addEventListener("pointerdown", (e) => {
           e.preventDefault();
           state.activeTeamId = team.id;
           TelegramBridge.hapticImpact("light");
           renderScoreboard();
+          syncGameToFirestore();
         });
 
         card.addEventListener("click", (e) => {
           if (e.detail === 0) {
             state.activeTeamId = team.id;
             renderScoreboard();
+            syncGameToFirestore();
           }
         });
-
-        dom.teamsScoreboard.appendChild(card);
-      });
-    }
-
-    function renderAll() {
-      renderSoundButton();
-      renderRoundNav();
-      updateTelegramBackButtonState();
-
-      if (state.screen === "setup") {
-        renderSetupScreen();
-      } else {
-        dom.setupScreen.classList.add("hidden");
-        dom.gameScreen.classList.remove("hidden");
-
-        const roundState = getCurrentRoundState();
-        if (roundState.stage === 1) {
-          renderStage1();
-        } else {
-          renderStage2();
-        }
-        renderScoreboard();
-      }
-    }
-
-    // =========================================================================
-    // 10. ОБРАБОТЧИКИ СОБЫТИЙ (POINTERDOWN, КЛАВИАТУРА, ЗАПРЕТ ЗУМА)
-    // =========================================================================
-    function bindEvents() {
-      // Переключатель звука в правом верхнем углу
-      dom.soundToggleBtn.addEventListener("pointerdown", (e) => {
-        e.preventDefault();
-        SoundFX.setEnabled(!SoundFX.isEnabled());
-        renderSoundButton();
-      });
-
-      // Кнопка возврата к настройкам команд в правом верхнем углу
-      dom.settingsBtn.addEventListener("pointerdown", (e) => {
-        e.preventDefault();
-        openSetupScreen();
-      });
-
-      // Выбор количества команд (2–5)
-      dom.teamCountSelector.querySelectorAll(".team-count-btn").forEach((btn) => {
-        btn.addEventListener("pointerdown", (e) => {
-          e.preventDefault();
-          setTeamCount(Number(btn.dataset.count));
-        });
-      });
-
-      // Кнопка «Начать игру»
-      dom.startGameBtn.addEventListener("pointerdown", (e) => {
-        e.preventDefault();
-        startGame();
-      });
-
-      // Левая и правая кнопки дуэли
-      dom.duelLeftBtn.addEventListener("pointerdown", (e) => {
-        e.preventDefault();
-        handleDuelPress("left");
-      });
-
-      dom.duelRightBtn.addEventListener("pointerdown", (e) => {
-        e.preventDefault();
-        handleDuelPress("right");
-      });
-
-      // Кнопки Этапа 1
-      dom.replayDuelBtn.addEventListener("pointerdown", (e) => {
-        e.preventDefault();
-        replayDuel();
-      });
-
-      dom.openBoardBtn.addEventListener("pointerdown", (e) => {
-        e.preventDefault();
-        openStage2Board();
-      });
-
+// ... existing code ... -->
       // Возврат к дуэли кнопок из Этапа 2
       dom.backToDuelBtn.addEventListener("pointerdown", (e) => {
         e.preventDefault();
         const roundState = getCurrentRoundState();
         roundState.stage = 1;
         renderAll();
+        syncGameToFirestore();
       });
-
-      // Кнопка «Промах (X)»
-      dom.missBtn.addEventListener("pointerdown", (e) => {
-        e.preventDefault();
-        triggerMiss();
-      });
-
-      // Закрытие оверлея промаха по нажатию
-      dom.missOverlay.addEventListener("pointerdown", (e) => {
-        e.preventDefault();
-        dom.missOverlay.classList.add("hidden");
-      });
-
-      // Кнопка «Отдать банк команде»
-      dom.awardBankBtn.addEventListener("pointerdown", (e) => {
-        e.preventDefault();
-        awardBankToActiveTeam();
-      });
-
-      // Защита от pinch-zoom (двухпальцевый жест) на сенсорных экранах
-      document.addEventListener("touchmove", (e) => {
-        if (e.touches && e.touches.length > 1) {
-          e.preventDefault();
-        }
-      }, { passive: false });
-
-      // Защита от double-tap zoom на iOS / интерактивных панелях
-      let lastTouchEnd = 0;
-      document.addEventListener("touchend", (e) => {
-        const now = Date.now();
-        if (now - lastTouchEnd <= 280) {
-          e.preventDefault();
-        }
-        lastTouchEnd = now;
-      }, { passive: false });
-
-      // Клавиатурное управление: клавиши 1–6 открывают карточки ответов, X — промах
-      window.addEventListener("keydown", (e) => {
-        const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
-        if (tag === "input" || tag === "textarea") return;
-
-        if (state.screen === "game") {
-          const roundState = getCurrentRoundState();
-          if (roundState.stage === 2) {
-            if (["1", "2", "3", "4", "5", "6"].includes(e.key)) {
-              e.preventDefault();
-              revealAnswerCard(Number(e.key) - 1);
-            } else if (e.key === "x" || e.key === "X" || e.key === "х" || e.key === "Х") {
-              e.preventDefault();
-              triggerMiss();
-            }
-          }
-        }
-      });
-    }
-
+// ... existing code ... -->
     // =========================================================================
     // 11. ИНИЦИАЛИЗАЦИЯ ПРИЛОЖЕНИЯ
     // =========================================================================
@@ -1582,6 +1089,166 @@
       bindEvents();
       renderAll();
     });
+  </script>
+
+  <!-- =========================================================================
+       12. СИНХРОНИЗАЦИЯ СОСТОЯНИЯ ЧЕРЕЗ FIREBASE CLOUD FIRESTORE (group-5305)
+       ========================================================================= -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getFirestore,
+      doc,
+      setDoc,
+      onSnapshot
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCDJiOhr7n77TxZdJS7korc89Eb7DB1yCU",
+      authDomain: "group-5305.firebaseapp.com",
+      projectId: "group-5305",
+      storageBucket: "group-5305.firebasestorage.app",
+      messagingSenderId: "1053330953593",
+      appId: "1:1053330953593:web:cd9b38e69e028c73a5cba8"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const roomDocRef = doc(db, "games", "room-100k1");
+
+    const clientId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    let isApplyingRemote = false;
+    let hasInitializedSnapshot = false;
+
+    function buildSerializableState() {
+      return {
+        screen: state.screen,
+        teamCount: state.teamCount,
+        teams: state.teams.map((t) => ({
+          id: t.id,
+          name: t.name,
+          score: t.score
+        })),
+        activeTeamId: state.activeTeamId,
+        currentRoundIndex: state.currentRoundIndex,
+        rounds: state.rounds.map((r) => ({
+          stage: r.stage,
+          duelWinnerTeamId: r.duelWinnerTeamId,
+          duelLeftTeamId: r.duelLeftTeamId,
+          duelRightTeamId: r.duelRightTeamId,
+          bank: r.bank,
+          revealed: [...r.revealed]
+        })),
+        missTriggerCounter,
+        lastUpdatedBy: clientId,
+        updatedAt: Date.now()
+      };
+    }
+
+    window.syncGameToFirestore = async function syncGameToFirestore() {
+      if (isApplyingRemote) return;
+      setFirestoreStatus("syncing", "Firestore: сохранение...");
+      try {
+        await setDoc(roomDocRef, buildSerializableState(), { merge: true });
+        setFirestoreStatus("online", "Firestore: онлайн");
+      } catch (err) {
+        console.error("Ошибка синхронизации с Firestore:", err);
+        setFirestoreStatus("error", "Firestore: ошибка");
+      }
+    };
+
+    function applyRemoteGameState(remote) {
+      if (!remote || typeof remote !== "object") return;
+
+      isApplyingRemote = true;
+      try {
+        if (remote.screen === "setup" || remote.screen === "game") {
+          state.screen = remote.screen;
+        }
+
+        if (typeof remote.teamCount === "number" && remote.teamCount >= 2 && remote.teamCount <= 5) {
+          state.teamCount = remote.teamCount;
+        }
+
+        if (Array.isArray(remote.teams) && remote.teams.length > 0) {
+          state.teams = remote.teams.slice(0, state.teamCount).map((t, idx) => ({
+            id: idx,
+            name: (t && t.name) ? String(t.name) : DEFAULT_TEAM_NAMES[idx],
+            score: typeof t?.score === "number" ? t.score : 0
+          }));
+        }
+
+        if (typeof remote.activeTeamId === "number") {
+          state.activeTeamId = Math.max(0, Math.min(remote.activeTeamId, state.teams.length - 1));
+        }
+
+        if (typeof remote.currentRoundIndex === "number" && remote.currentRoundIndex >= 0 && remote.currentRoundIndex < ROUNDS_DATA.length) {
+          state.currentRoundIndex = remote.currentRoundIndex;
+        }
+
+        if (Array.isArray(remote.rounds) && remote.rounds.length === ROUNDS_DATA.length) {
+          state.rounds = ROUNDS_DATA.map((roundData, idx) => {
+            const r = remote.rounds[idx] || {};
+            const revealed = Array.isArray(r.revealed) && r.revealed.length === roundData.answers.length
+              ? r.revealed.map(Boolean)
+              : roundData.answers.map(() => false);
+            const bank = typeof r.bank === "number"
+              ? r.bank
+              : roundData.answers.reduce((sum, ans, i) => sum + (revealed[i] ? ans.points : 0), 0);
+
+            return {
+              stage: r.stage === 2 ? 2 : 1,
+              duelWinnerTeamId: typeof r.duelWinnerTeamId === "number" ? r.duelWinnerTeamId : null,
+              duelLeftTeamId: typeof r.duelLeftTeamId === "number" ? r.duelLeftTeamId : 0,
+              duelRightTeamId: typeof r.duelRightTeamId === "number" ? r.duelRightTeamId : 1,
+              bank,
+              revealed
+            };
+          });
+        }
+
+        const prevMissCount = missTriggerCounter;
+        if (typeof remote.missTriggerCounter === "number") {
+          missTriggerCounter = remote.missTriggerCounter;
+        }
+
+        renderAll();
+
+        if (hasInitializedSnapshot && remote.lastUpdatedBy && remote.lastUpdatedBy !== clientId) {
+          if (missTriggerCounter > prevMissCount) {
+            triggerMiss(true);
+          }
+        }
+        hasInitializedSnapshot = true;
+      } finally {
+        isApplyingRemote = false;
+      }
+    }
+
+    onSnapshot(
+      roomDocRef,
+      (snapshot) => {
+        if (!snapshot.exists()) {
+          setFirestoreStatus("online", "Firestore: онлайн");
+          return;
+        }
+        setFirestoreStatus("online", "Firestore: онлайн");
+        const data = snapshot.data();
+        if (data && data.lastUpdatedBy === clientId && !hasInitializedSnapshot) {
+          hasInitializedSnapshot = true;
+          return;
+        }
+        if (data && data.lastUpdatedBy !== clientId) {
+          applyRemoteGameState(data);
+        } else {
+          hasInitializedSnapshot = true;
+        }
+      },
+      (error) => {
+        console.error("Ошибка подписки Firestore:", error);
+        setFirestoreStatus("error", "Firestore: нет доступа");
+      }
+    );
   </script>
 </body>
 </html>
