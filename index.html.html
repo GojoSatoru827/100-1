@@ -3,17 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>100 к 1 — Telegram Mini App</title>
-  <!-- Подключаем официальный Telegram Web App SDK -->
+  <title>100 к 1 — Интерактивная игра и пульт ведущего</title>
+  <!-- Официальный Telegram Web App SDK -->
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <!-- Подключаем Tailwind CSS и шрифт Inter -->
+  <!-- Tailwind CSS и шрифт Inter -->
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
 
   <style>
-    /* Переменные адаптации под Telegram Mini App и безопасные зоны */
+    /* Переменные адаптации под Telegram Mini App и безопасные зоны экрана */
     :root {
       --tg-viewport-height: 100dvh;
       --tg-safe-top: env(safe-area-inset-top, 0px);
@@ -23,27 +23,34 @@
       --show-bg-top: #070b19;
       --show-bg-mid: #0b1229;
       --show-bg-bot: #060914;
-      --show-accent: #f59e0b;
     }
 
-    /* Отключение случайного выделения текста, зума и нежелательных жестов */
+    /* Защита от случайного выделения текста на игровых элементах и случайного зума */
     * {
       box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .game-interactive,
+    button,
+    nav,
+    header {
       user-select: none;
       -webkit-user-select: none;
       -webkit-touch-callout: none;
-      -webkit-tap-highlight-color: transparent;
       touch-action: manipulation;
     }
 
-    /* Разрешаем выделение и ввод текста только внутри полей названий команд */
-    input, textarea {
+    input,
+    textarea,
+    select {
       user-select: text;
       -webkit-user-select: text;
       touch-action: auto;
     }
 
-    html, body {
+    html,
+    body {
       margin: 0;
       padding: 0;
       width: 100%;
@@ -59,7 +66,7 @@
       padding-right: var(--tg-safe-right);
     }
 
-    /* Контрастный фон телешоу «100 к 1» с учётом темы Telegram */
+    /* Контрастный фон шоу «100 к 1» */
     .tv-backdrop {
       background:
         radial-gradient(circle at 14% 14%, rgba(56, 189, 248, 0.16), transparent 44%),
@@ -68,7 +75,7 @@
         linear-gradient(180deg, var(--show-bg-top) 0%, var(--show-bg-mid) 55%, var(--show-bg-bot) 100%);
     }
 
-    /* 3D-переворот карточек ответов */
+    /* 3D-переворот карточек ответов на табло */
     .flip-card {
       perspective: 1100px;
       cursor: pointer;
@@ -100,7 +107,7 @@
       transform: rotateY(180deg);
     }
 
-    /* Анимация появления крупного красного креста промаха */
+    /* Анимация появления красного креста промаха */
     @keyframes missPopIn {
       0% {
         opacity: 0;
@@ -120,10 +127,10 @@
       animation: missPopIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
 
-    /* Пульсация победителя дуэли */
+    /* Подсветка победителя дуэли */
     @keyframes winnerPulse {
       0%, 100% {
-        box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.7), 0 20px 45px rgba(250, 204, 21, 0.28);
+        box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.72), 0 20px 45px rgba(250, 204, 21, 0.28);
       }
       50% {
         box-shadow: 0 0 0 14px rgba(250, 204, 21, 0), 0 24px 55px rgba(250, 204, 21, 0.42);
@@ -134,7 +141,7 @@
       animation: winnerPulse 1.5s infinite;
     }
 
-    /* Анимация всплывающего уведомления при передаче банка */
+    /* Всплывающее уведомление */
     @keyframes bankToastAnim {
       0% {
         opacity: 0;
@@ -155,7 +162,7 @@
     }
 
     .toast-animate {
-      animation: bankToastAnim 2.1s ease forwards;
+      animation: bankToastAnim 2.2s ease forwards;
     }
   </style>
 </head>
@@ -164,29 +171,30 @@
   <!-- Основной контейнер приложения -->
   <div id="app" class="flex-1 flex flex-col w-full max-w-[1600px] mx-auto px-3 sm:px-6 py-3 sm:py-4 gap-3 sm:gap-4">
 
-    <!-- ВЕРХНЯЯ ПАНЕЛЬ: Навигация по 5 раундам + индикатор TMA + кнопки звука и настроек -->
-    <header class="flex flex-wrap items-center justify-between gap-2.5 sm:gap-4 bg-slate-900/85 border border-slate-700/75 rounded-2xl px-3 sm:px-5 py-2.5 backdrop-blur-md shadow-xl z-20">
-      <!-- Левая / центральная часть: логотип, статус Telegram Mini App и переключатель раундов 1-5 -->
+    <!-- ВЕРХНЯЯ ПАНЕЛЬ: Раунды 1–5, статусы TMA/Firestore и кнопки Звук / Админ / Команды -->
+    <header class="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 bg-slate-900/90 border border-slate-700/80 rounded-2xl px-3 sm:px-5 py-2.5 backdrop-blur-md shadow-xl z-20">
+      <!-- Левая часть: логотип, индикаторы и навигация по 5 раундам -->
       <div class="flex flex-wrap items-center gap-2 sm:gap-3 flex-1 min-w-[240px]">
-        <div class="flex items-center gap-2 pr-2 border-r border-slate-700/80">
+        <div class="flex flex-wrap items-center gap-2 pr-2 border-r border-slate-700/80">
           <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 font-black text-sm sm:text-base tracking-tight shadow">
             100 к 1
           </span>
-          <!-- Индикатор статуса Telegram Mini App (отображается, если открыто внутри Telegram) -->
+
+          <!-- Индикатор запуска внутри Telegram Web App -->
           <span
             id="tmaStatusBadge"
             class="hidden items-center gap-1.5 px-2.5 py-1 rounded-xl bg-sky-500/15 border border-sky-400/40 text-sky-300 text-xs font-extrabold tracking-wide"
-            title="Запущено в Telegram Web App"
+            title="Открыто внутри Telegram Mini App"
           >
             <span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
             <span>TG Mini App</span>
           </span>
 
-          <!-- Индикатор статуса синхронизации Cloud Firestore -->
+          <!-- Индикатор синхронизации Cloud Firestore -->
           <span
             id="firestoreStatusBadge"
             class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-800 border border-slate-600/80 text-slate-300 text-xs font-extrabold tracking-wide"
-            title="Статус синхронизации с Cloud Firestore (group-5305)"
+            title="Синхронизация состояния через Cloud Firestore (group-5305 / games/room-100k1)"
           >
             <span id="firestoreStatusDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
             <span id="firestoreStatusText">Firestore: подключение...</span>
@@ -199,7 +207,35 @@
         </nav>
       </div>
 
-      <!-- Правый верхний угол: Звук и Настройки команд -->
+      <!-- Правый верхний угол: Звук, Админ (пароль 31050210) и Команды -->
+      <div class="flex items-center gap-2 shrink-0 flex-wrap">
+        <button
+          id="soundToggleBtn"
+          type="button"
+          class="flex items-center gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-xl font-bold text-xs sm:text-sm border transition-colors bg-slate-800 hover:bg-slate-700 border-slate-600 text-emerald-300 shadow cursor-pointer"
+          aria-label="Включить или выключить звуковые эффекты"
+        >
+          <span id="soundIcon" class="text-base sm:text-lg leading-none">🔊</span>
+          <span id="soundLabel" class="hidden xl:inline">Звук: ВКЛ</span>
+        </button>
+
+        <button
+          id="adminOpenBtn"
+          type="button"
+          class="flex items-center gap-1.5 px-3 sm:px-4 py-2.5 rounded-xl font-extrabold text-xs sm:text-sm border transition-colors bg-indigo-600/30 hover:bg-indigo-600/45 border-indigo-400/60 text-indigo-200 shadow cursor-pointer"
+          aria-label="Открыть панель администратора и ведущего"
+        >
+          <span class="text-base leading-none">🛡️</span>
+          <span>Админ</span>
+        </button>
+
+        <button
+          id="settingsBtn"
+          type="button"
+          class="flex items-center gap-1.5 px-3 sm:px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm border transition-colors bg-slate-800 hover:bg-slate-700 border-amber-400/50 text-amber-300 shadow cursor-pointer"
+          aria-label="Вернуться к настройкам команд"
+        >
+      <!-- Правый верхний угол: Звук, Админ и Настройки команд -->
       <div class="flex items-center gap-2 sm:gap-3 shrink-0">
         <button
           id="soundToggleBtn"
@@ -209,6 +245,16 @@
         >
           <span id="soundIcon" class="text-lg sm:text-xl leading-none">🔊</span>
           <span id="soundLabel" class="hidden md:inline">Звук: ВКЛ</span>
+        </button>
+
+        <button
+          id="adminToggleBtn"
+          type="button"
+          class="flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-xl font-bold text-sm sm:text-base border transition-all bg-slate-800 hover:bg-slate-700 border-fuchsia-400/50 text-fuchsia-200 shadow"
+          aria-label="Открыть кабинет админа"
+        >
+          <span id="adminBtnIcon" class="text-lg sm:text-xl leading-none">🔐</span>
+          <span id="adminBtnLabel">Админ</span>
         </button>
 
         <button
@@ -223,162 +269,135 @@
       </div>
     </header>
 
-    <!-- ЭКРАН 1: НАСТРОЙКА ПЕРЕД ИГРОЙ -->
-    <main id="setupScreen" class="flex-1 flex items-center justify-center py-2 sm:py-6">
-      <div class="w-full max-w-4xl bg-slate-900/90 border border-slate-700/80 rounded-3xl p-5 sm:p-8 shadow-2xl backdrop-blur-md">
-        <div class="text-center mb-6 sm:mb-8">
-          <div class="inline-block px-4 py-1 rounded-full bg-sky-500/15 border border-sky-400/30 text-sky-300 text-xs sm:text-sm font-bold uppercase tracking-wider mb-2">
-            Подготовка к игре
-          </div>
-          <h1 class="text-2xl sm:text-4xl font-black tracking-tight text-white">
-            Настройка команд «100 к 1»
-          </h1>
-          <p class="text-slate-300 text-sm sm:text-base mt-1.5">
-            Выберите количество команд от 2 до 5, задайте названия и запускайте игру
-          </p>
+    <!-- ПАНЕЛЬ ВЕДУЩЕГО / АДМИНА (ВИДНА ТОЛЬКО ПОСЛЕ ВВОДА ПАРОЛЯ 31050210) -->
+    <section
+      id="adminPanel"
+      aria-label="Панель ведущего и админа"
+      class="hidden bg-slate-900/95 border-2 border-fuchsia-500/55 rounded-3xl p-4 sm:p-5 shadow-2xl backdrop-blur-md z-20"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2.5 pb-3.5 mb-4 border-b border-slate-800">
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <span class="px-3 py-1 rounded-xl bg-fuchsia-500/20 border border-fuchsia-400/40 text-fuchsia-200 font-black text-xs sm:text-sm uppercase tracking-wider">
+            🎛 Кабинет админа
+          </span>
+          <span id="adminRoundTitle" class="text-sm sm:text-base font-extrabold text-white">
+            Раунд 1: —
+          </span>
         </div>
 
-        <!-- Выбор количества команд (2–5) -->
-        <div class="mb-7">
-          <label class="block text-sm sm:text-base font-extrabold uppercase tracking-wider text-amber-300 mb-3 text-center">
-            Количество команд
-          </label>
-          <div id="teamCountSelector" class="grid grid-cols-4 gap-2.5 sm:gap-4 max-w-xl mx-auto">
-            <button type="button" data-count="2" class="team-count-btn py-3.5 sm:py-4 rounded-2xl text-xl sm:text-2xl font-black border-2 transition-all shadow-lg">2</button>
-            <button type="button" data-count="3" class="team-count-btn py-3.5 sm:py-4 rounded-2xl text-xl sm:text-2xl font-black border-2 transition-all shadow-lg">3</button>
-            <button type="button" data-count="4" class="team-count-btn py-3.5 sm:py-4 rounded-2xl text-xl sm:text-2xl font-black border-2 transition-all shadow-lg">4</button>
-            <button type="button" data-count="5" class="team-count-btn py-3.5 sm:py-4 rounded-2xl text-xl sm:text-2xl font-black border-2 transition-all shadow-lg">5</button>
-          </div>
-        </div>
+        <button
+          id="lockAdminBtn"
+          type="button"
+          class="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-xs sm:text-sm transition-colors"
+        >
+          🔒 Выйти из кабинета
+        </button>
+      </div>
 
-        <!-- Редактирование названий команд -->
-        <div class="mb-8">
-          <label class="block text-sm sm:text-base font-extrabold uppercase tracking-wider text-sky-300 mb-3 text-center">
-            Названия команд
-          </label>
-          <div id="teamInputsContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+        <!-- Левая колонка: шпаргалка ответов текущего раунда и кнопки открытия 1–6 -->
+        <div class="xl:col-span-7 bg-slate-950/75 border border-slate-800 rounded-2xl p-3.5 sm:p-4">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <span class="text-xs font-black uppercase tracking-wider text-fuchsia-300">
+              Ответы раунда и управление карточками (1–6)
+            </span>
+            <span class="text-xs text-slate-400 font-semibold">
+              Нажмите, чтобы открыть/закрыть на табло
+            </span>
+          </div>
+          <div id="adminAnswersList" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <!-- Генерируется динамически -->
           </div>
         </div>
 
-        <!-- Кнопка «Начать игру» -->
-        <div class="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
-          <button
-            id="startGameBtn"
-            type="button"
-            class="w-full sm:w-auto min-w-[260px] px-8 py-4 sm:py-5 rounded-2xl bg-gradient-to-r from-emerald-400 via-teal-400 to-sky-400 hover:brightness-110 active:scale-[0.99] text-slate-950 font-black text-xl sm:text-2xl tracking-tight shadow-xl shadow-emerald-500/20 transition-all"
-          >
-            Начать игру →
-          </button>
+        <!-- Правая колонка: этапы, раунды, дуэль, промах, банк, следующий раунд и активная команда -->
+        <div class="xl:col-span-5 flex flex-col justify-between gap-3 bg-slate-950/75 border border-slate-800 rounded-2xl p-3.5 sm:p-4">
+          <!-- Переключение раундов 1–5 и этапов -->
+          <div>
+            <div class="text-xs font-black uppercase tracking-wider text-sky-300 mb-2">
+              Раунд и этап
+            </div>
+            <div id="adminRoundButtons" class="grid grid-cols-5 gap-1.5 mb-2.5">
+              <!-- Кнопки раундов 1-5 -->
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button
+                id="adminStage1Btn"
+                type="button"
+                class="py-2.5 px-3 rounded-xl font-extrabold text-xs sm:text-sm border transition-all"
+              >
+                Этап 1: Дуэль
+              </button>
+              <button
+                id="adminStage2Btn"
+                type="button"
+                class="py-2.5 px-3 rounded-xl font-extrabold text-xs sm:text-sm border transition-all"
+              >
+                Этап 2: Табло
+              </button>
+            </div>
+          </div>
+
+          <!-- Выбор активной команды и дуэлянтов -->
+          <div>
+            <div class="text-xs font-black uppercase tracking-wider text-emerald-300 mb-2">
+              Активная команда (получает банк)
+            </div>
+            <div id="adminActiveTeamButtons" class="flex flex-wrap gap-1.5 mb-2.5">
+              <!-- Кнопки команд -->
+            </div>
+
+            <div id="adminDuelTeamsBox" class="hidden pt-2 border-t border-slate-800/90">
+              <div class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300 mb-1.5">
+                Участники дуэли (если команд &gt; 2)
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-xs font-bold text-sky-300">Лево:</span>
+                  <div id="adminLeftDuelButtons" class="flex flex-wrap gap-1"></div>
+                </div>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-xs font-bold text-amber-300">Право:</span>
+                  <div id="adminRightDuelButtons" class="flex flex-wrap gap-1"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Основные действия ведущего -->
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button
+              id="adminReplayDuelBtn"
+              type="button"
+              class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-extrabold text-xs sm:text-sm transition-colors"
+            >
+              ↻ Переиграть дуэль
+            </button>
+            <button
+              id="adminMissBtn"
+              type="button"
+              class="py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 border border-rose-400/50 text-white font-extrabold text-xs sm:text-sm transition-colors"
+            >
+              ✕ Промах (X)
+            </button>
+            <button
+              id="adminAwardBankBtn"
+              type="button"
+              class="py-2.5 px-3 rounded-xl bg-emerald-400 hover:brightness-110 text-slate-950 font-black text-xs sm:text-sm transition-all"
+            >
+              🏆 Отдать банк команде
+            </button>
+            <button
+              id="adminNextRoundBtn"
+              type="button"
+              class="py-2.5 px-3 rounded-xl bg-amber-400 hover:brightness-110 text-slate-950 font-black text-xs sm:text-sm transition-all"
+            >
+              Следующий раунд →
+            </button>
+          </div>
         </div>
       </div>
-    </main>
-
-    <!-- ЭКРАН 2: ИГРОВОЙ ПРОЦЕСС (ЭТАП 1 «ДУЭЛЬ КНОПОК» И ЭТАП 2 «ВОПРОС И ОТВЕТЫ») -->
-    <main id="gameScreen" class="hidden flex-1 flex flex-col justify-between gap-3 sm:gap-4">
-
-      <!-- ЭТАП 1: ДУЭЛЬ КНОПОК -->
-      <section id="stage1Section" class="flex-1 flex flex-col justify-between gap-3 sm:gap-5">
-        <!-- Верхняя плашка этапа 1 -->
-        <div class="bg-slate-900/90 border border-slate-700/80 rounded-3xl p-4 sm:p-6 shadow-xl backdrop-blur-md">
-          <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
-            <div class="flex items-center gap-2.5">
-              <span class="px-3 py-1 rounded-xl bg-amber-400/20 border border-amber-400/40 text-amber-300 font-black text-xs sm:text-sm uppercase tracking-wider">
-                Этап 1 • Дуэль кнопок
-              </span>
-              <span id="stage1RoundBadge" class="text-slate-300 font-bold text-sm sm:text-base">
-                Раунд 1 из 5
-              </span>
-            </div>
-
-            <!-- Статус дуэли -->
-            <div id="duelStatusBadge" class="px-3.5 py-1.5 rounded-xl bg-sky-500/15 border border-sky-400/30 text-sky-200 font-extrabold text-xs sm:text-sm">
-              Кнопки готовы к нажатию!
-            </div>
-          </div>
-
-          <!-- Вопрос для ведущего -->
-          <div class="text-center py-1 sm:py-2">
-            <div class="text-xs uppercase tracking-widest text-slate-400 font-bold mb-1">Вопрос раунда</div>
-            <h2 id="stage1QuestionText" class="text-xl sm:text-3xl lg:text-4xl font-black text-white leading-tight">
-              <!-- Текст вопроса -->
-            </h2>
-          </div>
-
-          <!-- Быстрый выбор двух дуэлянтов, если команд больше 2 -->
-          <div id="duelMatchupSelector" class="hidden mt-4 pt-4 border-t border-slate-800 flex flex-col lg:flex-row items-center justify-center gap-3 sm:gap-6">
-            <div class="flex items-center gap-2.5 flex-wrap justify-center">
-              <span class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-sky-300">Левая кнопка:</span>
-              <div id="leftDuelPicker" class="flex items-center gap-1.5 flex-wrap justify-center"></div>
-            </div>
-
-            <div class="hidden lg:block text-slate-500 font-black text-lg">VS</div>
-
-            <div class="flex items-center gap-2.5 flex-wrap justify-center">
-              <span class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-amber-300">Правая кнопка:</span>
-              <div id="rightDuelPicker" class="flex items-center gap-1.5 flex-wrap justify-center"></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Две большие сенсорные дуэльные кнопки по левому и правому краям экрана -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 flex-1 min-h-[250px] sm:min-h-[310px]">
-          <!-- ЛЕВАЯ КНОПКА ДУЭЛИ -->
-          <button
-            id="duelLeftBtn"
-            type="button"
-            class="group relative flex flex-col items-center justify-center p-6 sm:p-10 rounded-3xl border-4 border-sky-400/75 bg-gradient-to-br from-sky-600/45 via-blue-700/35 to-slate-900/95 hover:from-sky-500/55 hover:to-slate-900 text-center shadow-2xl transition-all min-h-[155px] sm:min-h-[230px]"
-          >
-            <span class="text-xs sm:text-sm font-black uppercase tracking-widest px-3.5 py-1 rounded-full bg-sky-400/20 text-sky-200 border border-sky-300/30 mb-3">
-              Левая кнопка
-            </span>
-            <span id="duelLeftTeamName" class="text-3xl sm:text-5xl font-black text-white tracking-tight drop-shadow">
-              Команда 1
-            </span>
-            <span id="duelLeftSubtext" class="mt-3 text-sm sm:text-base font-bold text-sky-200/90">
-              Нажмите первым!
-            </span>
-          </button>
-
-          <!-- ПРАВАЯ КНОПКА ДУЭЛИ -->
-          <button
-            id="duelRightBtn"
-            type="button"
-            class="group relative flex flex-col items-center justify-center p-6 sm:p-10 rounded-3xl border-4 border-amber-400/75 bg-gradient-to-br from-amber-500/40 via-orange-600/30 to-slate-900/95 hover:from-amber-400/50 hover:to-slate-900 text-center shadow-2xl transition-all min-h-[155px] sm:min-h-[230px]"
-          >
-            <span class="text-xs sm:text-sm font-black uppercase tracking-widest px-3.5 py-1 rounded-full bg-amber-400/20 text-amber-200 border border-amber-300/30 mb-3">
-              Правая кнопка
-            </span>
-            <span id="duelRightTeamName" class="text-3xl sm:text-5xl font-black text-white tracking-tight drop-shadow">
-              Команда 2
-            </span>
-            <span id="duelRightSubtext" class="mt-3 text-sm sm:text-base font-bold text-amber-200/90">
-              Нажмите первым!
-            </span>
-          </button>
-        </div>
-
-        <!-- Нижняя панель управления Этапом 1 -->
-        <div class="flex flex-wrap items-center justify-center gap-3 sm:gap-4 bg-slate-900/85 border border-slate-700/80 rounded-2xl p-3.5 sm:p-4 backdrop-blur-md">
-          <button
-            id="replayDuelBtn"
-            type="button"
-            class="flex items-center justify-center gap-2 px-5 sm:px-6 py-3.5 sm:py-4 rounded-2xl bg-slate-800 hover:bg-slate-700 border-2 border-slate-600 text-white font-extrabold text-base sm:text-lg shadow-lg transition-all"
-          >
-            <span>↻</span>
-            <span>Переиграть дуэль</span>
-          </button>
-
-          <button
-            id="openBoardBtn"
-            type="button"
-            class="flex items-center justify-center gap-2.5 px-7 sm:px-9 py-3.5 sm:py-4 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-400 hover:brightness-110 text-slate-950 font-black text-base sm:text-xl shadow-xl shadow-amber-500/20 transition-all"
-          >
-            <span>Открыть вопрос и табло</span>
-            <span>→</span>
-          </button>
-        </div>
-      </section>
+    </section>
 
       <!-- ЭТАП 2: ВОПРОС И ОТВЕТЫ -->
       <section id="stage2Section" class="hidden flex-1 flex flex-col justify-between gap-3 sm:gap-4">
@@ -393,7 +412,7 @@
               <button
                 id="backToDuelBtn"
                 type="button"
-                class="text-xs sm:text-sm font-bold px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors"
+                class="text-xs sm:text-sm font-bold px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors cursor-pointer"
               >
                 ← К дуэли кнопок
               </button>
@@ -428,14 +447,14 @@
             <button
               id="missBtn"
               type="button"
-              class="flex items-center justify-center gap-2 px-5 sm:px-7 py-3.5 sm:py-4 rounded-2xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white font-black text-base sm:text-xl shadow-lg shadow-rose-900/50 border border-rose-400/40 transition-all"
+              class="flex items-center justify-center gap-2 px-5 sm:px-7 py-3.5 sm:py-4 rounded-2xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white font-black text-base sm:text-xl shadow-lg shadow-rose-900/50 border border-rose-400/40 transition-all cursor-pointer"
             >
               <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-white/20 font-black">✕</span>
               <span>Промах (X)</span>
             </button>
 
             <span class="hidden xl:inline text-xs text-slate-400 font-semibold">
-              Клавиши <kbd class="px-2 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-200">1</kbd>–<kbd class="px-2 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-200">6</kbd> — открыть ответ, <kbd class="px-2 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-200">X</kbd> — промах
+              Клавиши <kbd class="px-2 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-200">1</kbd>–<kbd class="px-2 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-200">6</kbd> — открыть ответ, <kbd class="px-2 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-200">X</kbd> / <kbd class="px-2 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-200">Ч</kbd> — промах
             </span>
           </div>
 
@@ -443,7 +462,7 @@
             <button
               id="awardBankBtn"
               type="button"
-              class="flex items-center justify-center gap-2.5 px-6 sm:px-8 py-3.5 sm:py-4 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-400 hover:brightness-110 text-slate-950 font-black text-base sm:text-xl shadow-lg shadow-emerald-500/25 transition-all"
+              class="flex items-center justify-center gap-2.5 px-6 sm:px-8 py-3.5 sm:py-4 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-400 hover:brightness-110 text-slate-950 font-black text-base sm:text-xl shadow-lg shadow-emerald-500/25 transition-all cursor-pointer"
             >
               <span>🏆</span>
               <span>Отдать банк команде</span>
@@ -470,6 +489,194 @@
 
   </div>
 
+  <!-- МОДАЛЬНОЕ ОКНО ВХОДА В ПАНЕЛЬ АДМИНИСТРАТОРА / ВЕДУЩЕГО (ПАРОЛЬ: 31050210) -->
+  <div
+    id="adminLoginModal"
+    class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-sm p-4"
+  >
+    <div class="w-full max-w-md bg-slate-900 border-2 border-indigo-400/50 rounded-3xl p-6 sm:p-7 shadow-2xl">
+      <div class="flex items-center justify-between gap-2 mb-4">
+        <div class="flex items-center gap-2">
+          <span class="text-2xl">🛡️</span>
+          <h2 class="text-xl sm:text-2xl font-black text-white">Кабинет ведущего</h2>
+        </div>
+        <button
+          id="adminLoginCloseBtn"
+          type="button"
+          class="w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-black text-lg cursor-pointer"
+          aria-label="Закрыть окно входа"
+        >
+          ✕
+        </button>
+      </div>
+
+      <p class="text-slate-300 text-sm mb-4">
+        Введите пароль ведущего, чтобы открыть удалённый пульт управления доской с телефона и видеть все ответы с баллами.
+      </p>
+
+      <label for="adminPasswordInput" class="block text-xs font-extrabold uppercase tracking-wider text-indigo-300 mb-2">
+        Пароль администратора
+      </label>
+      <input
+        id="adminPasswordInput"
+        type="password"
+        inputmode="numeric"
+        autocomplete="off"
+        placeholder="Введите пароль"
+        class="w-full px-4 py-3.5 rounded-2xl bg-slate-950 border-2 border-slate-700 focus:border-indigo-400 text-white text-lg font-bold outline-none mb-2"
+      />
+      <div id="adminLoginError" class="hidden text-rose-400 text-sm font-bold mb-3">
+        Неверный пароль. Попробуйте ещё раз.
+      </div>
+
+      <div class="flex items-center justify-end gap-2.5 mt-4">
+        <button
+          id="adminLoginCancelBtn"
+          type="button"
+          class="px-4 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-sm cursor-pointer"
+        >
+          Отмена
+        </button>
+        <button
+          id="adminLoginSubmitBtn"
+          type="button"
+          class="px-6 py-3 rounded-2xl bg-gradient-to-r from-indigo-500 to-sky-500 hover:brightness-110 text-white font-black text-sm sm:text-base shadow-lg cursor-pointer"
+        >
+          Войти в кабинет →
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ПАНЕЛЬ АДМИНИСТРАТОРА / УДАЛЁННЫЙ ПУЛЬТ ВЕДУЩЕГО -->
+  <aside
+    id="adminDrawer"
+    aria-label="Панель администратора и ведущего"
+    class="hidden fixed inset-0 z-50 flex justify-end bg-slate-950/75 backdrop-blur-sm"
+  >
+    <div class="w-full max-w-2xl bg-slate-900 border-l-2 border-indigo-400/50 h-full overflow-y-auto p-4 sm:p-6 flex flex-col gap-4 shadow-2xl">
+      <!-- Шапка панели ведущего -->
+      <div class="flex items-center justify-between gap-3 pb-3 border-b border-slate-800">
+        <div>
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/40 text-indigo-300 text-xs font-extrabold uppercase">
+            <span>🛡️ Режим ведущего • Синхронизация включена</span>
+          </div>
+          <h2 class="text-xl sm:text-2xl font-black text-white mt-1">Пульт управления игрой</h2>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button
+            id="adminLockBtn"
+            type="button"
+            class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-300 text-xs font-bold cursor-pointer"
+          >
+            Выйти
+          </button>
+          <button
+            id="adminDrawerCloseBtn"
+            type="button"
+            class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-sm cursor-pointer"
+          >
+            Скрыть ✕
+          </button>
+        </div>
+      </div>
+
+      <!-- Переключение раунда (1–5) и этапа (Дуэль / Табло) -->
+      <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-3.5 sm:p-4 flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-extrabold uppercase tracking-wider text-amber-300">Раунд (1–5)</span>
+          <div id="adminRoundButtons" class="flex items-center gap-1.5 flex-wrap">
+            <!-- Кнопки раундов 1–5 -->
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+          <span class="text-xs font-extrabold uppercase tracking-wider text-sky-300">Этап раунда</span>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button
+              id="adminStage1Btn"
+              type="button"
+              class="px-3.5 py-2 rounded-xl font-extrabold text-xs sm:text-sm border transition-all cursor-pointer"
+            >
+              Этап 1: Дуэль кнопок
+            </button>
+            <button
+              id="adminStage2Btn"
+              type="button"
+              class="px-3.5 py-2 rounded-xl font-extrabold text-xs sm:text-sm border transition-all cursor-pointer"
+            >
+              Этап 2: Вопрос и табло
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Текущий вопрос и банк раунда -->
+      <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-3.5 sm:p-4">
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <span class="text-xs font-extrabold uppercase tracking-wider text-slate-400">Вопрос для ведущего</span>
+          <span class="text-xs sm:text-sm font-black text-amber-400">
+            Банк: <span id="adminBankValue">0</span>
+          </span>
+        </div>
+        <div id="adminQuestionText" class="text-base sm:text-lg font-black text-white leading-snug">
+          <!-- Вопрос текущего раунда -->
+        </div>
+      </div>
+
+      <!-- Все 6 ответов текущего раунда с баллами, статусом и кнопкой удалённого открытия на доске -->
+      <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-3.5 sm:p-4">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-300">
+            Ответы раунда (нажмите, чтобы открыть на доске)
+          </span>
+          <span class="text-xs text-slate-400">Видны только ведущему до открытия</span>
+        </div>
+        <div id="adminAnswersList" class="grid grid-cols-1 gap-2.5">
+          <!-- 6 строк ответов -->
+        </div>
+      </div>
+
+      <!-- Быстрые действия: Промах (X), Переиграть дуэль, Отдать банк активной команде -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <button
+          id="adminMissBtn"
+          type="button"
+          class="py-3.5 px-4 rounded-2xl bg-gradient-to-r from-rose-600 to-red-600 hover:brightness-110 text-white font-black text-sm sm:text-base shadow-lg cursor-pointer"
+        >
+          ✕ Промах (X)
+        </button>
+
+        <button
+          id="adminReplayDuelBtn"
+          type="button"
+          class="py-3.5 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-300 font-black text-sm sm:text-base shadow cursor-pointer"
+        >
+          ↻ Переиграть дуэль
+        </button>
+
+        <button
+          id="adminAwardBankBtn"
+          type="button"
+          class="py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-400 hover:brightness-110 text-slate-950 font-black text-sm sm:text-base shadow-lg cursor-pointer"
+        >
+          🏆 Отдать банк
+        </button>
+      </div>
+
+      <!-- Выбор активной команды в кабинете ведущего -->
+      <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-3.5 sm:p-4">
+        <div class="text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-2.5">
+          Активная команда (получит банк при передаче)
+        </div>
+        <div id="adminTeamsSelector" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <!-- Кнопки команд -->
+        </div>
+      </div>
+    </div>
+  </aside>
+
   <!-- ОВЕРЛЕЙ ПРОМАХА (КРУПНЫЙ КРАСНЫЙ КРЕСТ ПО ЦЕНТРУ ЭКРАНА) -->
   <div
     id="missOverlay"
@@ -486,7 +693,7 @@
     </div>
   </div>
 
-  <!-- ВСПЛЫВАЮЩЕЕ УВЕДОМЛЕНИЕ О ПЕРЕДАЧЕ БАНКА -->
+  <!-- ВСПЛЫВАЮЩЕЕ УВЕДОМЛЕНИЕ -->
   <div id="bankToast" class="hidden fixed bottom-24 left-1/2 -translate-x-1/2 z-40 pointer-events-none px-4 w-full max-w-md">
     <div id="bankToastContent" class="toast-animate bg-emerald-400 text-slate-950 font-black text-base sm:text-lg px-6 py-3.5 rounded-2xl shadow-2xl text-center border-2 border-emerald-200">
       <!-- Сообщение -->
@@ -495,336 +702,10 @@
 
   <script>
     // =========================================================================
-    // 1. БАЗА ВОПРОСОВ И ОТВЕТОВ (РОВНО 5 ВОПРОСОВ ПО 6 ВАРИАНТОВ С БАЛЛАМИ)
-    // =========================================================================
-    const ROUNDS_DATA = [
-      {
-        id: 1,
-        question: "Главная причина, почему люди увольняются на самом деле?",
-        answers: [
-          { text: "Низкая зарплата", points: 32 },
-          { text: "Токсичный начальник", points: 24 },
-          { text: "Выгорание и переработки", points: 17 },
-          { text: "Нет роста и развития", points: 12 },
-          { text: "Скучная рутина", points: 9 },
-          { text: "Плохой коллектив", points: 6 }
-        ]
-      },
-      {
-        id: 2,
-        question: "Что сотрудник делает на работе, когда думает, что никто не видит?",
-        answers: [
-          { text: "Сидит в соцсетях и мемах", points: 34 },
-          { text: "Пьёт чай или кофе", points: 21 },
-          { text: "Имитирует бурную деятельность", points: 16 },
-          { text: "Залипает в телефон", points: 13 },
-          { text: "Спит или дремлет", points: 9 },
-          { text: "Ищет новую работу", points: 7 }
-        ]
-      },
-      {
-        id: 3,
-        question: "Самая частая отмазка при опоздании на работу?",
-        answers: [
-          { text: "Пробки", points: 35 },
-          { text: "Плохо сработал будильник", points: 22 },
-          { text: "Проблемы с транспортом", points: 16 },
-          { text: "Плохо себя чувствовал", points: 11 },
-          { text: "Задержали дома", points: 10 },
-          { text: "Собака съела отчёт", points: 6 }
-        ]
-      },
-      {
-        id: 4,
-        question: "Что люди делают в первую очередь, когда приходит зарплата?",
-        answers: [
-          { text: "Закрывают долги, кредиты и коммуналку", points: 33 },
-          { text: "Покупают еду и продукты", points: 22 },
-          { text: "Радуют себя покупками", points: 18 },
-          { text: "Откладывают или инвестируют", points: 12 },
-          { text: "Переводят родным", points: 9 },
-          { text: "Проверяют, точно ли всё пришло", points: 6 }
-        ]
-      },
-      {
-        id: 5,
-        question: "Как понять, что начальник в плохом настроении?",
-        answers: [
-          { text: "Говорит сухо и односложно", points: 32 },
-          { text: "Не здоровается или проходит мимо", points: 24 },
-          { text: "Начинает придираться к мелочам", points: 18 },
-          { text: "Громко вздыхает и хлопает дверью", points: 12 },
-          { text: "Пишет капсом или ставит точку", points: 8 },
-          { text: "Закрывается в кабинете", points: 6 }
-        ]
-      }
-    ];
-
-    // =========================================================================
-    // 2. ИНТЕГРАЦИЯ TELEGRAM WEB APP SDK (БЕЗОПАСНАЯ ДЛЯ БРАУЗЕРА И TMA)
-    // =========================================================================
-    const TelegramBridge = (() => {
-      const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-      const isInsideTelegram = Boolean(tg && tg.initData !== undefined && (tg.platform && tg.platform !== "unknown" || tg.version));
-
-      function syncViewportHeight() {
-        const stableH = tg && typeof tg.viewportStableHeight === "number" && tg.viewportStableHeight > 0
-          ? tg.viewportStableHeight
-          : (tg && typeof tg.viewportHeight === "number" && tg.viewportHeight > 0
-            ? tg.viewportHeight
-            : window.innerHeight);
-        document.documentElement.style.setProperty("--tg-viewport-height", `${stableH}px`);
-      }
-
-      function applyTheme() {
-        if (!tg || !tg.themeParams) return;
-        const p = tg.themeParams;
-        const isLight = tg.colorScheme === "light";
-
-        // Сохраняем контрастную стилистику игрового шоу, но учитываем оттенки темы Telegram
-        if (isLight && p.bg_color) {
-          document.documentElement.style.setProperty("--show-bg-top", "#0b132b");
-          document.documentElement.style.setProperty("--show-bg-mid", "#132247");
-          document.documentElement.style.setProperty("--show-bg-bot", "#080e20");
-        }
-        if (p.button_color) {
-          document.documentElement.style.setProperty("--show-accent", p.button_color);
-        }
-        try {
-          if (typeof tg.setHeaderColor === "function") {
-            tg.setHeaderColor("#070b19");
-          }
-          if (typeof tg.setBackgroundColor === "function") {
-            tg.setBackgroundColor("#070b19");
-          }
-        } catch (_) {
-          // Игнорируем неподдерживаемые методы старых клиентов
-        }
-      }
-
-      function init(onBackPressed) {
-        syncViewportHeight();
-
-        if (!tg) {
-          window.addEventListener("resize", syncViewportHeight);
-          return;
-        }
-
-        try {
-          tg.ready();
-        } catch (_) {}
-
-        try {
-          tg.expand();
-        } catch (_) {}
-
-        // Поддержка полноэкранного режима при наличии в версии SDK
-        try {
-          if (typeof tg.requestFullscreen === "function") {
-            tg.requestFullscreen();
-          }
-        } catch (_) {}
-
-        applyTheme();
-
-        try {
-          tg.onEvent("viewportChanged", syncViewportHeight);
-          tg.onEvent("themeChanged", applyTheme);
-        } catch (_) {}
-
-        window.addEventListener("resize", syncViewportHeight);
-
-        // Настройка системной кнопки «Назад» Telegram Mini App
-        if (tg.BackButton && typeof onBackPressed === "function") {
-          try {
-            tg.BackButton.onClick(onBackPressed);
-          } catch (_) {}
-        }
-      }
-
-      function updateBackButton(visible) {
-        if (!tg || !tg.BackButton) return;
-        try {
-          if (visible) {
-            tg.BackButton.show();
-          } else {
-            tg.BackButton.hide();
-          }
-        } catch (_) {}
-      }
-
-      function hapticImpact(style = "medium") {
-        if (!tg || !tg.HapticFeedback) return;
-        try {
-          tg.HapticFeedback.impactOccurred(style);
-        } catch (_) {}
-      }
-
-      function hapticNotification(type = "success") {
-        if (!tg || !tg.HapticFeedback) return;
-        try {
-          tg.HapticFeedback.notificationOccurred(type);
-        } catch (_) {}
-      }
-
-      return {
-        isTelegram: isInsideTelegram,
-        init,
-        updateBackButton,
-        hapticImpact,
-        hapticNotification
-      };
-    })();
-
-    // =========================================================================
-    // 3. ЗВУКОВЫЕ ЭФФЕКТЫ НА WEB AUDIO API (БЕЗ ВНЕШНИХ ФАЙЛОВ)
-    // =========================================================================
-    const SoundFX = (() => {
-      let ctx = null;
-      let enabled = true;
-
-      function ensureContext() {
-        if (!ctx) {
-          const AudioCtx = window.AudioContext || window.webkitAudioContext;
-          if (AudioCtx) {
-            ctx = new AudioCtx();
-          }
-        }
-        if (ctx && ctx.state === "suspended") {
-          ctx.resume().catch(() => {});
-        }
-        return ctx;
-      }
-
-      function setEnabled(val) {
-        enabled = Boolean(val);
-        if (enabled) {
-          ensureContext();
-        }
-      }
-
-      function isEnabled() {
-        return enabled;
-      }
-
-      // Звонок победы в дуэли кнопок (яркий двойной гонг/звонок)
-      function playDuelBell() {
-        if (!enabled) return;
-        const audio = ensureContext();
-        if (!audio) return;
-
-        const now = audio.currentTime;
-        const freqs = [880, 1174.66, 1760];
-        freqs.forEach((f, idx) => {
-          const osc = audio.createOscillator();
-          const gain = audio.createGain();
-          osc.type = idx === 0 ? "triangle" : "sine";
-          osc.frequency.setValueAtTime(f, now);
-          osc.frequency.exponentialRampToValueAtTime(f * 1.015, now + 0.45);
-
-          gain.gain.setValueAtTime(0.001, now);
-          gain.gain.linearRampToValueAtTime(0.22 / (idx + 1), now + 0.015);
-          gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.65);
-
-          osc.connect(gain);
-          gain.connect(audio.destination);
-          osc.start(now);
-          osc.stop(now + 0.68);
-        });
-      }
-
-      // Звук открытия карточки ответа (восходящий аккорд табло)
-      function playCardFlip() {
-        if (!enabled) return;
-        const audio = ensureContext();
-        if (!audio) return;
-
-        const now = audio.currentTime;
-        const notes = [523.25, 659.25, 783.99];
-        notes.forEach((freq, i) => {
-          const osc = audio.createOscillator();
-          const gain = audio.createGain();
-          const start = now + i * 0.055;
-          osc.type = "triangle";
-          osc.frequency.setValueAtTime(freq, start);
-
-          gain.gain.setValueAtTime(0.001, start);
-          gain.gain.linearRampToValueAtTime(0.18, start + 0.015);
-          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.24);
-
-          osc.connect(gain);
-          gain.connect(audio.destination);
-          osc.start(start);
-          osc.stop(start + 0.26);
-        });
-      }
-
-      // Звуковой сигнал «Промаха» (X) — низкий двойной сигнал ошибки
-      function playMissBuzz() {
-        if (!enabled) return;
-        const audio = ensureContext();
-        if (!audio) return;
-
-        const now = audio.currentTime;
-        [0, 0.22].forEach((offset) => {
-          const osc = audio.createOscillator();
-          const gain = audio.createGain();
-          const start = now + offset;
-          osc.type = "sawtooth";
-          osc.frequency.setValueAtTime(155, start);
-          osc.frequency.linearRampToValueAtTime(118, start + 0.19);
-
-          gain.gain.setValueAtTime(0.001, start);
-          gain.gain.linearRampToValueAtTime(0.22, start + 0.02);
-          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.2);
-
-          osc.connect(gain);
-          gain.connect(audio.destination);
-          osc.start(start);
-          osc.stop(start + 0.21);
-        });
-      }
-
-      // Звук передачи банка команде (торжественный фанфарный перебор)
-      function playBankAward() {
-        if (!enabled) return;
-        const audio = ensureContext();
-        if (!audio) return;
-
-        const now = audio.currentTime;
-        const fanfare = [523.25, 659.25, 783.99, 1046.5];
-        fanfare.forEach((freq, i) => {
-          const osc = audio.createOscillator();
-          const gain = audio.createGain();
-          const start = now + i * 0.08;
-          osc.type = "triangle";
-          osc.frequency.setValueAtTime(freq, start);
-
-          gain.gain.setValueAtTime(0.001, start);
-          gain.gain.linearRampToValueAtTime(0.2, start + 0.02);
-          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.35);
-
-          osc.connect(gain);
-          gain.connect(audio.destination);
-          osc.start(start);
-          osc.stop(start + 0.37);
-        });
-      }
-
-      return {
-        setEnabled,
-        isEnabled,
-        playDuelBell,
-        playCardFlip,
-        playMissBuzz,
-        playBankAward
-      };
-    })();
-
-    // =========================================================================
-    // 4. СОСТОЯНИЕ ИГРЫ
+    // 4. СОСТОЯНИЕ ИГРЫ И ПРАВ АДМИНИСТРАТОРА
     // =========================================================================
     const DEFAULT_TEAM_NAMES = ["Команда 1", "Команда 2", "Команда 3", "Команда 4", "Команда 5"];
+    const ADMIN_PASSWORD = String(31050210);
 
     function createInitialRoundsState() {
       return ROUNDS_DATA.map((r) => ({
@@ -846,11 +727,30 @@
       ],
       activeTeamId: 0,
       currentRoundIndex: 0, // 0..4 (Раунды 1–5)
-      rounds: createInitialRoundsState()
+      rounds: createInitialRoundsState(),
+      isAdminUnlocked: false,
+      isAdminPanelOpen: false
     };
 
     let missTimeoutId = null;
     let toastTimeoutId = null;
+    let missTriggerCounter = 0;
+
+    function setFirestoreStatus(mode, labelText) {
+      if (!dom.firestoreStatusBadge || !dom.firestoreStatusDot || !dom.firestoreStatusText) return;
+      dom.firestoreStatusText.textContent = labelText;
+
+      if (mode === "online") {
+        dom.firestoreStatusBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-xs font-extrabold tracking-wide";
+        dom.firestoreStatusDot.className = "w-2 h-2 rounded-full bg-emerald-400";
+      } else if (mode === "syncing") {
+        dom.firestoreStatusBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-sky-500/15 border border-sky-400/40 text-sky-300 text-xs font-extrabold tracking-wide";
+        dom.firestoreStatusDot.className = "w-2 h-2 rounded-full bg-sky-400 animate-ping";
+      } else {
+        dom.firestoreStatusBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-rose-500/15 border border-rose-400/40 text-rose-300 text-xs font-extrabold tracking-wide";
+        dom.firestoreStatusDot.className = "w-2 h-2 rounded-full bg-rose-400";
+      }
+    }
 
     // =========================================================================
     // 5. ССЫЛКИ НА DOM-ЭЛЕМЕНТЫ
@@ -861,7 +761,32 @@
       soundToggleBtn: document.getElementById("soundToggleBtn"),
       soundIcon: document.getElementById("soundIcon"),
       soundLabel: document.getElementById("soundLabel"),
+      adminToggleBtn: document.getElementById("adminToggleBtn"),
+      adminBtnIcon: document.getElementById("adminBtnIcon"),
+      adminBtnLabel: document.getElementById("adminBtnLabel"),
       settingsBtn: document.getElementById("settingsBtn"),
+
+      adminPanel: document.getElementById("adminPanel"),
+      adminRoundTitle: document.getElementById("adminRoundTitle"),
+      lockAdminBtn: document.getElementById("lockAdminBtn"),
+      adminAnswersList: document.getElementById("adminAnswersList"),
+      adminRoundButtons: document.getElementById("adminRoundButtons"),
+      adminStage1Btn: document.getElementById("adminStage1Btn"),
+      adminStage2Btn: document.getElementById("adminStage2Btn"),
+      adminActiveTeamButtons: document.getElementById("adminActiveTeamButtons"),
+      adminDuelTeamsBox: document.getElementById("adminDuelTeamsBox"),
+      adminLeftDuelButtons: document.getElementById("adminLeftDuelButtons"),
+      adminRightDuelButtons: document.getElementById("adminRightDuelButtons"),
+      adminReplayDuelBtn: document.getElementById("adminReplayDuelBtn"),
+      adminMissBtn: document.getElementById("adminMissBtn"),
+      adminAwardBankBtn: document.getElementById("adminAwardBankBtn"),
+      adminNextRoundBtn: document.getElementById("adminNextRoundBtn"),
+
+      adminAuthModal: document.getElementById("adminAuthModal"),
+      adminPasswordInput: document.getElementById("adminPasswordInput"),
+      adminAuthError: document.getElementById("adminAuthError"),
+      adminAuthSubmitBtn: document.getElementById("adminAuthSubmitBtn"),
+      adminAuthCancelBtn: document.getElementById("adminAuthCancelBtn"),
 
       setupScreen: document.getElementById("setupScreen"),
       teamCountSelector: document.getElementById("teamCountSelector"),
@@ -906,29 +831,169 @@
       firestoreStatusDot: document.getElementById("firestoreStatusDot"),
       firestoreStatusText: document.getElementById("firestoreStatusText")
     };
-// ... existing code ... -->
-    let missTimeoutId = null;
-    let toastTimeoutId = null;
-    let missTriggerCounter = 0;
 
-    function setFirestoreStatus(mode, labelText) {
-      if (!dom.firestoreStatusBadge || !dom.firestoreStatusDot || !dom.firestoreStatusText) return;
-      dom.firestoreStatusText.textContent = labelText;
+    // =========================================================================
+    // 6. ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ СОСТОЯНИЯ И ПРАВ ДОСТУПА
+    // =========================================================================
+    function getCurrentRoundState() {
+      return state.rounds[state.currentRoundIndex];
+    }
 
-      if (mode === "online") {
-        dom.firestoreStatusBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-xs font-extrabold tracking-wide";
-        dom.firestoreStatusDot.className = "w-2 h-2 rounded-full bg-emerald-400";
-      } else if (mode === "syncing") {
-        dom.firestoreStatusBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-sky-500/15 border border-sky-400/40 text-sky-300 text-xs font-extrabold tracking-wide";
-        dom.firestoreStatusDot.className = "w-2 h-2 rounded-full bg-sky-400 animate-ping";
+    function getCurrentRoundData() {
+      return ROUNDS_DATA[state.currentRoundIndex];
+    }
+
+    function recalculateBank(roundState, roundData) {
+      roundState.bank = roundData.answers.reduce((sum, ans, idx) => {
+        return sum + (roundState.revealed[idx] ? ans.points : 0);
+      }, 0);
+    }
+
+    function showToast(message, variant = "success") {
+      if (!dom.bankToast || !dom.bankToastContent) return;
+      if (toastTimeoutId) {
+        clearTimeout(toastTimeoutId);
+      }
+
+      if (variant === "warn") {
+        dom.bankToastContent.className = "toast-animate bg-amber-400 text-slate-950 font-black text-sm sm:text-base px-5 py-3.5 rounded-2xl shadow-2xl text-center border-2 border-amber-200";
+      } else if (variant === "lock") {
+        dom.bankToastContent.className = "toast-animate bg-fuchsia-500 text-white font-extrabold text-sm sm:text-base px-5 py-3.5 rounded-2xl shadow-2xl text-center border-2 border-fuchsia-200";
       } else {
-        dom.firestoreStatusBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-rose-500/15 border border-rose-400/40 text-rose-300 text-xs font-extrabold tracking-wide";
-        dom.firestoreStatusDot.className = "w-2 h-2 rounded-full bg-rose-400";
+        dom.bankToastContent.className = "toast-animate bg-emerald-400 text-slate-950 font-black text-sm sm:text-base px-5 py-3.5 rounded-2xl shadow-2xl text-center border-2 border-emerald-200";
+      }
+
+      dom.bankToastContent.textContent = message;
+      dom.bankToast.classList.remove("hidden");
+
+      toastTimeoutId = setTimeout(() => {
+        dom.bankToast.classList.add("hidden");
+      }, 2500);
+    }
+
+    // Подсветка кнопки «Админ» и вывод подсказки при попытке выполнить действие без прав админа
+    function requireAdminAccess(customMessage) {
+      if (state.isAdminUnlocked) {
+        return true;
+      }
+      SoundFX.playMissBuzz();
+      TelegramBridge.hapticNotification("warning");
+
+      if (dom.adminToggleBtn) {
+        dom.adminToggleBtn.classList.add("ring-4", "ring-fuchsia-400", "scale-105");
+        setTimeout(() => {
+          dom.adminToggleBtn.classList.remove("ring-4", "ring-fuchsia-400", "scale-105");
+        }, 700);
+      }
+
+      showToast(
+        customMessage || "Только админ (пароль 31050210) может управлять раундами, ответами, банком и дуэлью",
+        "lock"
+      );
+      openAdminModal();
+      return false;
+    }
+
+    function openAdminModal() {
+      if (!dom.adminAuthModal || !dom.adminPasswordInput || !dom.adminAuthError) return;
+      dom.adminAuthError.classList.add("hidden");
+      dom.adminPasswordInput.value = "";
+      dom.adminAuthModal.classList.remove("hidden");
+      setTimeout(() => {
+        dom.adminPasswordInput.focus();
+      }, 40);
+    }
+
+    function closeAdminModal() {
+      if (!dom.adminAuthModal) return;
+      dom.adminAuthModal.classList.add("hidden");
+    }
+
+    function handleAdminLoginSubmit() {
+      const entered = (dom.adminPasswordInput.value || "").trim();
+      if (entered === ADMIN_PASSWORD) {
+        state.isAdminUnlocked = true;
+        state.isAdminPanelOpen = true;
+        dom.adminAuthError.classList.add("hidden");
+        closeAdminModal();
+        SoundFX.playCardFlip();
+        TelegramBridge.hapticNotification("success");
+        showToast("Кабинет админа разблокирован", "success");
+        renderAll();
+      } else {
+        dom.adminAuthError.classList.remove("hidden");
+        SoundFX.playMissBuzz();
+        TelegramBridge.hapticNotification("error");
       }
     }
-// ... existing code ... -->
+
+    function handleAdminButtonClick() {
+      if (!state.isAdminUnlocked) {
+        openAdminModal();
+        return;
+      }
+      state.isAdminPanelOpen = !state.isAdminPanelOpen;
+      renderAdminPanel();
+    }
+
+    function logoutAdmin() {
+      state.isAdminUnlocked = false;
+      state.isAdminPanelOpen = false;
+      showToast("Выход из кабинета админа выполнен", "warn");
+      renderAll();
+    }
+
+    // =========================================================================
+    // 7. ЛОГИКА ИГРЫ И ДЕЙСТВИЯ АДМИНА
+    // =========================================================================
+    function setTeamCount(count) {
+      const clamped = Math.max(2, Math.min(5, count));
+      state.teamCount = clamped;
+
+      while (state.teams.length < clamped) {
+        const idx = state.teams.length;
+        state.teams.push({
+          id: idx,
+          name: DEFAULT_TEAM_NAMES[idx],
+          score: 0
+        });
+      }
+
+      if (state.activeTeamId >= clamped) {
+        state.activeTeamId = 0;
+      }
+
+      state.rounds.forEach((r) => {
+        if (r.duelLeftTeamId >= clamped) r.duelLeftTeamId = 0;
+        if (r.duelRightTeamId >= clamped) {
+          r.duelRightTeamId = clamped > 1 ? 1 : 0;
+        }
+        if (r.duelLeftTeamId === r.duelRightTeamId && clamped > 1) {
+          r.duelRightTeamId = (r.duelLeftTeamId + 1) % clamped;
+        }
+        if (r.duelWinnerTeamId !== null && r.duelWinnerTeamId >= clamped) {
+          r.duelWinnerTeamId = null;
+        }
+      });
+
+      TelegramBridge.hapticImpact("light");
+      renderSetupScreen();
+      renderScoreboard();
+      syncGameToFirestore();
+    }
+
+    function updateTeamName(teamId, value) {
+      const team = state.teams.find((t) => t.id === teamId);
+      if (!team) return;
+      team.name = value;
+      renderDuelStage();
+      renderScoreboard();
+      renderAdminPanel();
+      syncGameToFirestore();
+    }
+
+    // Обычный игрок / ведущий может нажать «Начать игру» на стартовом экране
     function startGame() {
-      // Нормализуем пустые названия команд
       state.teams = state.teams.slice(0, state.teamCount).map((t, idx) => ({
         id: idx,
         name: (t.name || "").trim() || DEFAULT_TEAM_NAMES[idx],
@@ -950,6 +1015,7 @@
     }
 
     function selectRound(roundIndex) {
+      if (!requireAdminAccess("Переключать раунды (1–5) может только админ (пароль 31050210)")) return;
       if (roundIndex < 0 || roundIndex >= ROUNDS_DATA.length) return;
       state.currentRoundIndex = roundIndex;
       state.screen = "game";
@@ -959,7 +1025,63 @@
       renderAll();
       syncGameToFirestore();
     }
-// ... existing code ... -->
+
+    function goToNextRound() {
+      if (!requireAdminAccess("Переходить к следующему раунду может только админ (пароль 31050210)")) return;
+      if (state.currentRoundIndex < ROUNDS_DATA.length - 1) {
+        state.currentRoundIndex += 1;
+        state.screen = "game";
+        state.rounds[state.currentRoundIndex].stage = 1;
+        TelegramBridge.hapticImpact("medium");
+        renderAll();
+        syncGameToFirestore();
+      } else {
+        showToast("Это был последний 5-й раунд!", "warn");
+      }
+    }
+
+    function setRoundStage(stageNumber) {
+      if (!requireAdminAccess("Переключать этапы «Дуэль» / «Табло» может только админ (пароль 31050210)")) return;
+      const roundState = getCurrentRoundState();
+      roundState.stage = stageNumber === 2 ? 2 : 1;
+      state.screen = "game";
+      TelegramBridge.hapticImpact("medium");
+      renderAll();
+      syncGameToFirestore();
+    }
+
+    function setDuelSideTeam(side, teamId) {
+      if (!requireAdminAccess("Выбирать команды для дуэли может только админ (пароль 31050210)")) return;
+      const roundState = getCurrentRoundState();
+      if (side === "left") {
+        roundState.duelLeftTeamId = teamId;
+        if (roundState.duelRightTeamId === teamId && state.teams.length > 1) {
+          roundState.duelRightTeamId = (teamId + 1) % state.teams.length;
+        }
+      } else {
+        roundState.duelRightTeamId = teamId;
+        if (roundState.duelLeftTeamId === teamId && state.teams.length > 1) {
+          roundState.duelLeftTeamId = (teamId + 1) % state.teams.length;
+        }
+      }
+      roundState.duelWinnerTeamId = null;
+      TelegramBridge.hapticImpact("light");
+      renderDuelStage();
+      renderAdminPanel();
+      syncGameToFirestore();
+    }
+
+    function setActiveTeam(teamId) {
+      if (!requireAdminAccess("Выбирать активную команду может только админ (пароль 31050210)")) return;
+      if (teamId < 0 || teamId >= state.teams.length) return;
+      state.activeTeamId = teamId;
+      TelegramBridge.hapticImpact("light");
+      renderScoreboard();
+      renderAdminPanel();
+      syncGameToFirestore();
+    }
+
+    // Кнопки дуэли остаются доступными для нажатия игроками / на доске / мышью
     function handleDuelPress(side) {
       const roundState = getCurrentRoundState();
       if (state.screen !== "game" || roundState.stage !== 1) return;
@@ -971,38 +1093,60 @@
 
       SoundFX.playDuelBell();
       TelegramBridge.hapticNotification("success");
-      renderStage1();
+      renderDuelStage();
       renderScoreboard();
+      renderAdminPanel();
       syncGameToFirestore();
     }
 
     function replayDuel() {
+      if (!requireAdminAccess("Переиграть дуэль может только админ (пароль 31050210)")) return;
       const roundState = getCurrentRoundState();
       roundState.duelWinnerTeamId = null;
       TelegramBridge.hapticImpact("light");
-      renderStage1();
+      renderDuelStage();
+      renderAdminPanel();
       syncGameToFirestore();
     }
 
     function openStage2Board() {
+      if (!requireAdminAccess("Открывать вопрос и табло может только админ (пароль 31050210)")) return;
       const roundState = getCurrentRoundState();
       roundState.stage = 2;
       TelegramBridge.hapticImpact("medium");
       renderAll();
       syncGameToFirestore();
     }
-// ... existing code ... -->
-      roundState.revealed[index] = true;
+
+    // Открытие / переключение карточки ответа 1–6 (только админ)
+    function toggleAnswerCard(index) {
+      if (!requireAdminAccess("Открывать и закрывать ответы 1–6 может только админ (пароль 31050210)")) return;
+      const roundData = getCurrentRoundData();
+      const roundState = getCurrentRoundState();
+      if (index < 0 || index >= roundData.answers.length) return;
+
+      const nextRevealed = !roundState.revealed[index];
+      roundState.revealed[index] = nextRevealed;
       recalculateBank(roundState, roundData);
 
-      SoundFX.playCardFlip();
-      TelegramBridge.hapticImpact("medium");
-      renderStage2();
+      if (nextRevealed) {
+        SoundFX.playCardFlip();
+        TelegramBridge.hapticImpact("medium");
+      } else {
+        TelegramBridge.hapticImpact("light");
+      }
+
+      renderBoardStage();
+      renderAdminPanel();
       syncGameToFirestore();
     }
-// ... existing code ... -->
-    // Кнопка «Промах (X)» — крупный красный крест по центру экрана + звуковой сигнал ошибки
+
+    // Кнопка «Промах (X)» (только админ)
     function triggerMiss(fromRemote = false) {
+      if (!fromRemote && !requireAdminAccess("Нажимать «Промах (X)» может только админ (пароль 31050210)")) {
+        return;
+      }
+
       SoundFX.playMissBuzz();
       TelegramBridge.hapticNotification("error");
 
@@ -1025,8 +1169,9 @@
       }
     }
 
-    // Кнопка «Отдать банк команде» — прибавляет банк к активной команде и обнуляет банк
+    // Кнопка «Отдать банк команде» (только админ)
     function awardBankToActiveTeam() {
+      if (!requireAdminAccess("Передавать банк команде может только админ (пароль 31050210)")) return;
       const roundState = getCurrentRoundState();
       const bankAmount = roundState.bank;
       const activeTeam = state.teams[state.activeTeamId] || state.teams[0];
@@ -1045,39 +1190,745 @@
       TelegramBridge.hapticNotification("success");
       showToast(`+${bankAmount} баллов передано команде «${activeTeam.name}»!`, "success");
 
-      renderStage2();
+      renderBoardStage();
       renderScoreboard();
+      renderAdminPanel();
       syncGameToFirestore();
     }
-// ... existing code ... -->
-        // Мгновенный выбор активной команды при касании/клике
+
+    function toggleSound() {
+      SoundFX.setEnabled(!SoundFX.isEnabled());
+      renderSoundButton();
+      if (SoundFX.isEnabled()) {
+        SoundFX.playCardFlip();
+      }
+    }
+
+    function handleSystemOrScreenBack() {
+      if (dom.adminAuthModal && !dom.adminAuthModal.classList.contains("hidden")) {
+        closeAdminModal();
+        return;
+      }
+      if (state.screen === "game") {
+        const roundState = getCurrentRoundState();
+        if (roundState.stage === 2) {
+          if (!requireAdminAccess("Вернуться к дуэли может только админ (пароль 31050210)")) return;
+          roundState.stage = 1;
+          renderAll();
+          syncGameToFirestore();
+        } else {
+          openSetupScreen();
+        }
+      }
+    }
+
+    // =========================================================================
+    // 8. ОТРИСОВКА ИНТЕРФЕЙСА (RENDER)
+    // =========================================================================
+    function renderAll() {
+      renderSoundButton();
+      renderAdminBadge();
+      renderRoundNav();
+      renderAdminPanel();
+
+      if (state.screen === "setup") {
+        dom.setupScreen.classList.remove("hidden");
+        dom.gameScreen.classList.add("hidden");
+        renderSetupScreen();
+        TelegramBridge.updateBackButton(false);
+      } else {
+        dom.setupScreen.classList.add("hidden");
+        dom.gameScreen.classList.remove("hidden");
+        renderGameScreen();
+        TelegramBridge.updateBackButton(true);
+      }
+    }
+
+    function renderSoundButton() {
+      const on = SoundFX.isEnabled();
+      dom.soundIcon.textContent = on ? "🔊" : "🔇";
+      dom.soundLabel.textContent = on ? "Звук: ВКЛ" : "Звук: ВЫКЛ";
+      if (on) {
+        dom.soundToggleBtn.className = "flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-xl font-bold text-sm sm:text-base border transition-colors bg-slate-800 hover:bg-slate-700 border-emerald-500/40 text-emerald-300 shadow";
+      } else {
+        dom.soundToggleBtn.className = "flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-xl font-bold text-sm sm:text-base border transition-colors bg-slate-800/90 hover:bg-slate-700 border-slate-600 text-slate-400 shadow";
+      }
+    }
+
+    function renderAdminBadge() {
+      if (!dom.adminToggleBtn || !dom.adminBtnIcon || !dom.adminBtnLabel) return;
+      if (state.isAdminUnlocked) {
+        dom.adminBtnIcon.textContent = "🎛";
+        dom.adminBtnLabel.textContent = state.isAdminPanelOpen ? "Скрыть админа" : "Кабинет админа";
+        dom.adminToggleBtn.className = "flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-xl font-extrabold text-sm sm:text-base border transition-all bg-fuchsia-500/25 hover:bg-fuchsia-500/35 border-fuchsia-400 text-fuchsia-200 shadow-lg";
+      } else {
+        dom.adminBtnIcon.textContent = "🔐";
+        dom.adminBtnLabel.textContent = "Админ";
+        dom.adminToggleBtn.className = "flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-xl font-bold text-sm sm:text-base border transition-all bg-slate-800 hover:bg-slate-700 border-fuchsia-400/50 text-fuchsia-200 shadow";
+      }
+    }
+
+    function renderRoundNav() {
+      dom.roundNav.innerHTML = "";
+      ROUNDS_DATA.forEach((round, idx) => {
+        const isCurrent = state.screen === "game" && state.currentRoundIndex === idx;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = `Раунд ${round.id}`;
+        btn.className = isCurrent
+          ? "px-3 sm:px-4 py-2 rounded-xl font-black text-xs sm:text-sm bg-gradient-to-r from-sky-400 to-indigo-400 text-slate-950 shadow-md transition-all"
+          : `px-3 sm:px-4 py-2 rounded-xl font-bold text-xs sm:text-sm bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-all ${!state.isAdminUnlocked ? "opacity-80" : ""}`;
+
+        btn.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          selectRound(idx);
+        });
+
+        btn.addEventListener("click", (e) => {
+          if (e.detail === 0) {
+            selectRound(idx);
+          }
+        });
+
+        dom.roundNav.appendChild(btn);
+      });
+    }
+
+    function renderAdminPanel() {
+      if (!dom.adminPanel) return;
+      if (!state.isAdminUnlocked || !state.isAdminPanelOpen) {
+        dom.adminPanel.classList.add("hidden");
+        return;
+      }
+
+      dom.adminPanel.classList.remove("hidden");
+
+      const roundData = getCurrentRoundData();
+      const roundState = getCurrentRoundState();
+
+      dom.adminRoundTitle.textContent = `Раунд ${roundData.id} из 5: ${roundData.question}`;
+
+      // Список всех 6 ответов с баллами для ведущего + кнопки открытия/закрытия
+      dom.adminAnswersList.innerHTML = "";
+      roundData.answers.forEach((ans, idx) => {
+        const isOpen = Boolean(roundState.revealed[idx]);
+        const rowBtn = document.createElement("button");
+        rowBtn.type = "button";
+        rowBtn.className = isOpen
+          ? "flex items-center justify-between gap-2.5 p-3 rounded-xl border-2 border-emerald-400 bg-emerald-500/20 text-left transition-all"
+          : "flex items-center justify-between gap-2.5 p-3 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-left transition-all";
+
+        rowBtn.innerHTML = `
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-7 h-7 rounded-lg flex items-center justify-center font-black text-xs shrink-0 ${isOpen ? "bg-emerald-400 text-slate-950" : "bg-slate-800 text-amber-300 border border-slate-600"}">
+              ${idx + 1}
+            </span>
+            <span class="font-bold text-xs sm:text-sm text-white truncate">${escapeHtml(ans.text)}</span>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="px-2 py-0.5 rounded-lg bg-amber-400/20 text-amber-300 font-black text-xs sm:text-sm tabular-nums">
+              ${ans.points}
+            </span>
+            <span class="text-xs font-extrabold ${isOpen ? "text-emerald-300" : "text-slate-400"}">
+              ${isOpen ? "Открыт" : "Открыть"}
+            </span>
+          </div>
+        `;
+
+        rowBtn.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          toggleAnswerCard(idx);
+        });
+
+        rowBtn.addEventListener("click", (e) => {
+          if (e.detail === 0) {
+            toggleAnswerCard(idx);
+          }
+        });
+
+        dom.adminAnswersList.appendChild(rowBtn);
+      });
+
+      // Кнопки быстрого выбора раунда 1–5 в кабинете админа
+      dom.adminRoundButtons.innerHTML = "";
+      ROUNDS_DATA.forEach((r, idx) => {
+        const active = state.currentRoundIndex === idx;
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = `Р${r.id}`;
+        b.className = active
+          ? "py-2 rounded-xl bg-sky-400 text-slate-950 font-black text-xs sm:text-sm shadow"
+          : "py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs sm:text-sm border border-slate-700";
+
+        b.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          selectRound(idx);
+        });
+        b.addEventListener("click", (e) => {
+          if (e.detail === 0) selectRound(idx);
+        });
+
+        dom.adminRoundButtons.appendChild(b);
+      });
+
+      // Кнопки переключения этапов 1 и 2
+      if (roundState.stage === 1) {
+        dom.adminStage1Btn.className = "py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm bg-amber-400 text-slate-950 border border-amber-200 shadow";
+        dom.adminStage2Btn.className = "py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700";
+      } else {
+        dom.adminStage1Btn.className = "py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700";
+        dom.adminStage2Btn.className = "py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm bg-sky-400 text-slate-950 border border-sky-200 shadow";
+      }
+
+      // Кнопки выбора активной команды
+      dom.adminActiveTeamButtons.innerHTML = "";
+      state.teams.forEach((team) => {
+        const isSelected = team.id === state.activeTeamId;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = `${team.name} (${team.score})`;
+        btn.className = isSelected
+          ? "px-3 py-1.5 rounded-xl bg-emerald-400 text-slate-950 font-black text-xs shadow"
+          : "px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs border border-slate-700";
+
+        btn.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          setActiveTeam(team.id);
+        });
+        btn.addEventListener("click", (e) => {
+          if (e.detail === 0) setActiveTeam(team.id);
+        });
+
+        dom.adminActiveTeamButtons.appendChild(btn);
+      });
+
+      // Выбор участников дуэли в кабинете админа при >2 командах
+      if (state.teams.length > 2) {
+        dom.adminDuelTeamsBox.classList.remove("hidden");
+        dom.adminLeftDuelButtons.innerHTML = "";
+        dom.adminRightDuelButtons.innerHTML = "";
+
+        state.teams.forEach((team) => {
+          const leftBtn = document.createElement("button");
+          leftBtn.type = "button";
+          leftBtn.textContent = team.name;
+          leftBtn.className = roundState.duelLeftTeamId === team.id
+            ? "px-2.5 py-1 rounded-lg bg-sky-400 text-slate-950 font-black text-xs"
+            : "px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs border border-slate-700";
+          leftBtn.addEventListener("pointerdown", (e) => {
+            e.preventDefault();
+            setDuelSideTeam("left", team.id);
+          });
+          dom.adminLeftDuelButtons.appendChild(leftBtn);
+
+          const rightBtn = document.createElement("button");
+          rightBtn.type = "button";
+          rightBtn.textContent = team.name;
+          rightBtn.className = roundState.duelRightTeamId === team.id
+            ? "px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-black text-xs"
+            : "px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs border border-slate-700";
+          rightBtn.addEventListener("pointerdown", (e) => {
+            e.preventDefault();
+            setDuelSideTeam("right", team.id);
+          });
+          dom.adminRightDuelButtons.appendChild(rightBtn);
+        });
+      } else {
+        dom.adminDuelTeamsBox.classList.add("hidden");
+      }
+
+      // Состояние кнопки «Следующий раунд»
+      if (state.currentRoundIndex >= ROUNDS_DATA.length - 1) {
+        dom.adminNextRoundBtn.disabled = true;
+        dom.adminNextRoundBtn.classList.add("opacity-45", "cursor-not-allowed");
+      } else {
+        dom.adminNextRoundBtn.disabled = false;
+        dom.adminNextRoundBtn.classList.remove("opacity-45", "cursor-not-allowed");
+      }
+    }
+
+    function renderSetupScreen() {
+      const buttons = dom.teamCountSelector.querySelectorAll(".team-count-btn");
+      buttons.forEach((btn) => {
+        const c = Number(btn.dataset.count);
+        const active = c === state.teamCount;
+        btn.className = active
+          ? "team-count-btn py-3.5 sm:py-4 rounded-2xl text-xl sm:text-2xl font-black border-2 transition-all shadow-lg bg-gradient-to-br from-amber-400 to-orange-400 text-slate-950 border-amber-200 scale-[1.03]"
+          : "team-count-btn py-3.5 sm:py-4 rounded-2xl text-xl sm:text-2xl font-black border-2 transition-all shadow-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 border-slate-600";
+      });
+
+      dom.teamInputsContainer.innerHTML = "";
+      for (let i = 0; i < state.teamCount; i++) {
+        const team = state.teams[i] || { id: i, name: DEFAULT_TEAM_NAMES[i], score: 0 };
+        const wrapper = document.createElement("div");
+        wrapper.className = "bg-slate-800/80 border border-slate-700 rounded-2xl p-3.5 flex flex-col gap-1.5";
+
+        const label = document.createElement("label");
+        label.htmlFor = `teamInput_${i}`;
+        label.className = "text-xs font-extrabold uppercase tracking-wider text-slate-400";
+        label.textContent = `Команда ${i + 1}`;
+
+        const input = document.createElement("input");
+        input.id = `teamInput_${i}`;
+        input.type = "text";
+        input.maxLength = 28;
+        input.value = team.name;
+        input.placeholder = DEFAULT_TEAM_NAMES[i];
+        input.className = "w-full px-3.5 py-2.5 rounded-xl bg-slate-950/90 border border-slate-600 focus:border-sky-400 focus:outline-none text-white font-bold text-base sm:text-lg";
+
+        input.addEventListener("input", (e) => {
+          updateTeamName(i, e.target.value);
+        });
+
+        wrapper.appendChild(label);
+        wrapper.appendChild(input);
+        dom.teamInputsContainer.appendChild(wrapper);
+      }
+    }
+
+    function renderGameScreen() {
+      const roundState = getCurrentRoundState();
+      if (roundState.stage === 1) {
+        dom.stage1Section.classList.remove("hidden");
+        dom.stage2Section.classList.add("hidden");
+        renderDuelStage();
+      } else {
+        dom.stage1Section.classList.add("hidden");
+        dom.stage2Section.classList.remove("hidden");
+        renderBoardStage();
+      }
+      renderScoreboard();
+    }
+
+    function renderDuelStage() {
+      const roundData = getCurrentRoundData();
+      const roundState = getCurrentRoundState();
+
+      dom.stage1RoundBadge.textContent = `Раунд ${roundData.id} из ${ROUNDS_DATA.length}`;
+      dom.stage1QuestionText.textContent = roundData.question;
+
+      if (state.teams.length > 2) {
+        dom.duelMatchupSelector.classList.remove("hidden");
+        renderDuelPickers(roundState);
+      } else {
+        dom.duelMatchupSelector.classList.add("hidden");
+      }
+
+      const leftTeam = state.teams[roundState.duelLeftTeamId] || state.teams[0];
+      const rightTeam = state.teams[roundState.duelRightTeamId] || state.teams[1] || state.teams[0];
+
+      dom.duelLeftTeamName.textContent = leftTeam.name;
+      dom.duelRightTeamName.textContent = rightTeam.name;
+
+      const winnerId = roundState.duelWinnerTeamId;
+
+      if (winnerId === null) {
+        dom.duelStatusBadge.textContent = "Кнопки готовы к нажатию!";
+        dom.duelStatusBadge.className = "px-3.5 py-1.5 rounded-xl bg-sky-500/15 border border-sky-400/30 text-sky-200 font-extrabold text-xs sm:text-sm";
+
+        dom.duelLeftBtn.disabled = false;
+        dom.duelRightBtn.disabled = false;
+
+        dom.duelLeftBtn.className = "group relative flex flex-col items-center justify-center p-6 sm:p-10 rounded-3xl border-4 border-sky-400/80 bg-gradient-to-br from-sky-600/45 via-blue-700/35 to-slate-900/95 hover:from-sky-500/60 hover:to-slate-900 text-center shadow-2xl transition-all min-h-[155px] sm:min-h-[230px] cursor-pointer";
+        dom.duelRightBtn.className = "group relative flex flex-col items-center justify-center p-6 sm:p-10 rounded-3xl border-4 border-amber-400/80 bg-gradient-to-br from-amber-500/45 via-orange-600/35 to-slate-900/95 hover:from-amber-400/60 hover:to-slate-900 text-center shadow-2xl transition-all min-h-[155px] sm:min-h-[230px] cursor-pointer";
+
+        dom.duelLeftSubtext.textContent = "Нажмите первым!";
+        dom.duelRightSubtext.textContent = "Нажмите первым!";
+      } else {
+        const winnerTeam = state.teams[winnerId];
+        dom.duelStatusBadge.textContent = `Победитель дуэли: ${winnerTeam ? winnerTeam.name : "Команда"}`;
+        dom.duelStatusBadge.className = "px-3.5 py-1.5 rounded-xl bg-amber-400/25 border border-amber-300 text-amber-200 font-black text-xs sm:text-sm";
+
+        const leftWon = winnerId === leftTeam.id;
+        const rightWon = winnerId === rightTeam.id;
+
+        dom.duelLeftBtn.disabled = !leftWon;
+        dom.duelRightBtn.disabled = !rightWon;
+
+        if (leftWon) {
+          dom.duelLeftBtn.className = "duel-winner-glow group relative flex flex-col items-center justify-center p-6 sm:p-10 rounded-3xl border-4 border-yellow-300 bg-gradient-to-br from-amber-400/45 via-emerald-500/30 to-slate-900/95 text-center transition-all min-h-[155px] sm:min-h-[230px]";
+          dom.duelLeftSubtext.textContent = "🔔 ПОБЕДИТЕЛЬ ДУЭЛИ (активная команда)";
+        } else {
+          dom.duelLeftBtn.className = "group relative flex flex-col items-center justify-center p-6 sm:p-10 rounded-3xl border-2 border-slate-700 bg-slate-900/50 opacity-40 cursor-not-allowed text-center transition-all min-h-[155px] sm:min-h-[230px]";
+          dom.duelLeftSubtext.textContent = "Кнопка заблокирована";
+        }
+
+        if (rightWon) {
+          dom.duelRightBtn.className = "duel-winner-glow group relative flex flex-col items-center justify-center p-6 sm:p-10 rounded-3xl border-4 border-yellow-300 bg-gradient-to-br from-amber-400/45 via-emerald-500/30 to-slate-900/95 text-center transition-all min-h-[155px] sm:min-h-[230px]";
+          dom.duelRightSubtext.textContent = "🔔 ПОБЕДИТЕЛЬ ДУЭЛИ (активная команда)";
+        } else {
+          dom.duelRightBtn.className = "group relative flex flex-col items-center justify-center p-6 sm:p-10 rounded-3xl border-2 border-slate-700 bg-slate-900/50 opacity-40 cursor-not-allowed text-center transition-all min-h-[155px] sm:min-h-[230px]";
+          dom.duelRightSubtext.textContent = "Кнопка заблокирована";
+        }
+      }
+
+      // Визуальная отметка доступности только для админа на кнопках управления этапом
+      const lockClass = !state.isAdminUnlocked ? "opacity-80" : "";
+      dom.replayDuelBtn.className = `flex items-center justify-center gap-2 px-5 sm:px-6 py-3.5 sm:py-4 rounded-2xl bg-slate-800 hover:bg-slate-700 border-2 border-slate-600 text-white font-extrabold text-base sm:text-lg shadow-lg transition-all ${lockClass}`;
+      dom.openBoardBtn.className = `flex items-center justify-center gap-2.5 px-7 sm:px-9 py-3.5 sm:py-4 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-400 hover:brightness-110 text-slate-950 font-black text-base sm:text-xl shadow-xl shadow-amber-500/20 transition-all ${lockClass}`;
+    }
+
+    function renderDuelPickers(roundState) {
+      dom.leftDuelPicker.innerHTML = "";
+      dom.rightDuelPicker.innerHTML = "";
+
+      state.teams.forEach((team) => {
+        const lBtn = document.createElement("button");
+        lBtn.type = "button";
+        lBtn.textContent = team.name;
+        const isLeft = roundState.duelLeftTeamId === team.id;
+        lBtn.className = isLeft
+          ? "px-3 py-1.5 rounded-xl bg-sky-400 text-slate-950 font-black text-xs sm:text-sm shadow"
+          : "px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs sm:text-sm border border-slate-700";
+        lBtn.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          setDuelSideTeam("left", team.id);
+        });
+        lBtn.addEventListener("click", (e) => {
+          if (e.detail === 0) setDuelSideTeam("left", team.id);
+        });
+        dom.leftDuelPicker.appendChild(lBtn);
+
+        const rBtn = document.createElement("button");
+        rBtn.type = "button";
+        rBtn.textContent = team.name;
+        const isRight = roundState.duelRightTeamId === team.id;
+        rBtn.className = isRight
+          ? "px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 font-black text-xs sm:text-sm shadow"
+          : "px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs sm:text-sm border border-slate-700";
+        rBtn.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          setDuelSideTeam("right", team.id);
+        });
+        rBtn.addEventListener("click", (e) => {
+          if (e.detail === 0) setDuelSideTeam("right", team.id);
+        });
+        dom.rightDuelPicker.appendChild(rBtn);
+      });
+    }
+
+    function renderBoardStage() {
+      const roundData = getCurrentRoundData();
+      const roundState = getCurrentRoundState();
+      recalculateBank(roundState, roundData);
+
+      dom.stage2RoundNum.textContent = String(roundData.id);
+      dom.stage2QuestionText.textContent = roundData.question;
+      dom.roundBankValue.textContent = String(roundState.bank);
+
+      dom.answersGrid.innerHTML = "";
+
+      roundData.answers.forEach((ans, idx) => {
+        const isFlipped = Boolean(roundState.revealed[idx]);
+
+        const card = document.createElement("div");
+        card.className = `flip-card ${isFlipped ? "is-flipped" : ""}`;
+        card.setAttribute("role", "button");
+        card.setAttribute("tabindex", "0");
+        card.setAttribute("aria-label", `Ответ ${idx + 1}`);
+
+        card.innerHTML = `
+          <div class="flip-card-inner">
+            <div class="flip-card-front bg-gradient-to-r from-indigo-900/90 via-blue-900/90 to-slate-900/95 border-2 border-sky-400/55 hover:border-amber-300/80 flex items-center justify-between px-5 sm:px-7 py-4 shadow-xl">
+              <div class="flex items-center gap-4">
+                <span class="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-amber-400/20 border border-amber-300/50 text-amber-300 font-black text-xl sm:text-2xl flex items-center justify-center shadow-inner">
+                  ${idx + 1}
+                </span>
+                <span class="text-slate-300 font-extrabold text-base sm:text-xl tracking-wide uppercase">
+                  ${state.isAdminUnlocked ? "Нажмите, чтобы открыть" : "Открывает админ"}
+                </span>
+              </div>
+              <span class="text-sky-300/80 font-black text-lg sm:text-2xl tracking-wider">
+                •••
+              </span>
+            </div>
+
+            <div class="flip-card-back bg-gradient-to-r from-emerald-950/95 via-teal-900/90 to-slate-900/95 border-2 border-emerald-400/80 flex items-center justify-between gap-3 px-5 sm:px-7 py-4 shadow-xl">
+              <div class="flex items-center gap-3.5 sm:gap-4 min-w-0">
+                <span class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-emerald-400/20 border border-emerald-300/50 text-emerald-300 font-black text-lg sm:text-xl flex items-center justify-center shrink-0">
+                  ${idx + 1}
+                </span>
+                <span class="text-white font-black text-lg sm:text-2xl leading-tight break-words">
+                  ${escapeHtml(ans.text)}
+                </span>
+              </div>
+              <div class="shrink-0 px-3.5 sm:px-4 py-2 rounded-2xl bg-amber-400 text-slate-950 font-black text-xl sm:text-2xl tabular-nums shadow-lg">
+                ${ans.points}
+              </div>
+            </div>
+          </div>
+        `;
+
         card.addEventListener("pointerdown", (e) => {
           e.preventDefault();
-          state.activeTeamId = team.id;
-          TelegramBridge.hapticImpact("light");
-          renderScoreboard();
-          syncGameToFirestore();
+          toggleAnswerCard(idx);
         });
 
         card.addEventListener("click", (e) => {
           if (e.detail === 0) {
-            state.activeTeamId = team.id;
-            renderScoreboard();
-            syncGameToFirestore();
+            toggleAnswerCard(idx);
           }
         });
-// ... existing code ... -->
-      // Возврат к дуэли кнопок из Этапа 2
+
+        dom.answersGrid.appendChild(card);
+      });
+    }
+
+    function renderScoreboard() {
+      const count = state.teams.length;
+      const gridColsClass =
+        count === 2 ? "grid-cols-1 sm:grid-cols-2" :
+        count === 3 ? "grid-cols-1 sm:grid-cols-3" :
+        count === 4 ? "grid-cols-2 lg:grid-cols-4" :
+        "grid-cols-2 lg:grid-cols-5";
+
+      dom.teamsScoreboard.className = `grid ${gridColsClass} gap-2.5 sm:gap-3`;
+
+      const activeTeam = state.teams[state.activeTeamId] || state.teams[0];
+      dom.activeTeamIndicator.textContent = `Активна: ${activeTeam ? activeTeam.name : "—"}`;
+
+      dom.teamsScoreboard.innerHTML = "";
+
+      state.teams.forEach((team) => {
+        const isActive = team.id === state.activeTeamId;
+        const card = document.createElement("div");
+        card.setAttribute("role", "button");
+        card.setAttribute("tabindex", "0");
+        card.className = isActive
+          ? "cursor-pointer rounded-2xl p-3.5 sm:p-4 border-2 border-emerald-400 bg-gradient-to-br from-emerald-500/25 via-teal-600/15 to-slate-900 shadow-lg shadow-emerald-500/15 transition-all"
+          : `cursor-pointer rounded-2xl p-3.5 sm:p-4 border border-slate-700 bg-slate-800/75 hover:bg-slate-800 transition-all ${!state.isAdminUnlocked ? "opacity-85" : ""}`;
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span class="font-extrabold text-sm sm:text-base truncate ${isActive ? "text-emerald-200" : "text-slate-200"}">
+              ${escapeHtml(team.name)}
+            </span>
+            ${isActive
+              ? '<span class="px-2 py-0.5 rounded-lg bg-emerald-400 text-slate-950 font-black text-[10px] sm:text-xs uppercase shrink-0">Активна</span>'
+              : '<span class="text-[10px] sm:text-xs font-bold text-slate-400 shrink-0">Админ</span>'}
+          </div>
+          <div class="text-2xl sm:text-3xl font-black tabular-nums ${isActive ? "text-white" : "text-amber-300"}">
+            ${team.score}
+          </div>
+        `;
+
+        card.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          setActiveTeam(team.id);
+        });
+
+        card.addEventListener("click", (e) => {
+          if (e.detail === 0) {
+            setActiveTeam(team.id);
+          }
+        });
+
+        dom.teamsScoreboard.appendChild(card);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // =========================================================================
+    // 9. ПРИВЯЗКА СОБЫТИЙ (POINTERDOWN, КЛИКИ МЫШИ, КЛАВИАТУРА 1-6 И X)
+    // =========================================================================
+    function bindEvents() {
+      // Звук
+      dom.soundToggleBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        toggleSound();
+      });
+      dom.soundToggleBtn.addEventListener("click", (e) => {
+        if (e.detail === 0) toggleSound();
+      });
+
+      // Кнопка «Админ» в правом верхнем углу
+      dom.adminToggleBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        handleAdminButtonClick();
+      });
+      dom.adminToggleBtn.addEventListener("click", (e) => {
+        if (e.detail === 0) handleAdminButtonClick();
+      });
+
+      // Выход из кабинета админа
+      dom.lockAdminBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        logoutAdmin();
+      });
+
+      // Модальное окно ввода пароля админа
+      dom.adminAuthSubmitBtn.addEventListener("click", handleAdminLoginSubmit);
+      dom.adminAuthCancelBtn.addEventListener("click", closeAdminModal);
+      dom.adminAuthModal.addEventListener("click", (e) => {
+        if (e.target === dom.adminAuthModal) {
+          closeAdminModal();
+        }
+      });
+      dom.adminPasswordInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          handleAdminLoginSubmit();
+        } else if (e.key === "Escape") {
+          closeAdminModal();
+        }
+      });
+
+      // Кнопки управления в кабинете админа
+      dom.adminStage1Btn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        setRoundStage(1);
+      });
+      dom.adminStage2Btn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        setRoundStage(2);
+      });
+      dom.adminReplayDuelBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        replayDuel();
+      });
+      dom.adminMissBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        triggerMiss(false);
+      });
+      dom.adminAwardBankBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        awardBankToActiveTeam();
+      });
+      dom.adminNextRoundBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        goToNextRound();
+      });
+
+      // Настройки команд
+      dom.settingsBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        openSetupScreen();
+      });
+      dom.settingsBtn.addEventListener("click", (e) => {
+        if (e.detail === 0) openSetupScreen();
+      });
+
+      // Выбор количества команд 2–5
+      dom.teamCountSelector.querySelectorAll(".team-count-btn").forEach((btn) => {
+        btn.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          setTeamCount(Number(btn.dataset.count));
+        });
+        btn.addEventListener("click", (e) => {
+          if (e.detail === 0) setTeamCount(Number(btn.dataset.count));
+        });
+      });
+
+      // Кнопка «Начать игру»
+      dom.startGameBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        startGame();
+      });
+      dom.startGameBtn.addEventListener("click", (e) => {
+        if (e.detail === 0) startGame();
+      });
+
+      // Кнопки дуэли на Этапе 1 (доступны игрокам / на доске / мышью)
+      dom.duelLeftBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        handleDuelPress("left");
+      });
+      dom.duelLeftBtn.addEventListener("click", (e) => {
+        if (e.detail === 0) handleDuelPress("left");
+      });
+
+      dom.duelRightBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        handleDuelPress("right");
+      });
+      dom.duelRightBtn.addEventListener("click", (e) => {
+        if (e.detail === 0) handleDuelPress("right");
+      });
+
+      // Кнопки «Переиграть дуэль» и «Открыть вопрос и табло» (только админ)
+      dom.replayDuelBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        replayDuel();
+      });
+      dom.replayDuelBtn.addEventListener("click", (e) => {
+        if (e.detail === 0) replayDuel();
+      });
+
+      dom.openBoardBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        openStage2Board();
+      });
+      dom.openBoardBtn.addEventListener("click", (e) => {
+        if (e.detail === 0) openStage2Board();
+      });
+
+      // Возврат к дуэли кнопок из Этапа 2 (только админ)
       dom.backToDuelBtn.addEventListener("pointerdown", (e) => {
         e.preventDefault();
-        const roundState = getCurrentRoundState();
-        roundState.stage = 1;
-        renderAll();
-        syncGameToFirestore();
+        setRoundStage(1);
       });
-// ... existing code ... -->
+
+      // Промах (X) и Отдать банк команде (только админ)
+      dom.missBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        triggerMiss(false);
+      });
+      dom.missBtn.addEventListener("click", (e) => {
+        if (e.detail === 0) triggerMiss(false);
+      });
+
+      dom.missOverlay.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        dom.missOverlay.classList.add("hidden");
+      });
+
+      dom.awardBankBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        awardBankToActiveTeam();
+      });
+      dom.awardBankBtn.addEventListener("click", (e) => {
+        if (e.detail === 0) awardBankToActiveTeam();
+      });
+
+      // Горячие клавиши 1–6 и X (только для разблокированного админа)
+      window.addEventListener("keydown", (e) => {
+        const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : "";
+        if (tag === "input" || tag === "textarea") return;
+
+        if (!dom.adminAuthModal.classList.contains("hidden")) {
+          if (e.key === "Escape") closeAdminModal();
+          return;
+        }
+
+        if (state.screen !== "game") return;
+
+        if (["1", "2", "3", "4", "5", "6"].includes(e.key)) {
+          e.preventDefault();
+          toggleAnswerCard(Number(e.key) - 1);
+          return;
+        }
+
+        if (e.key === "x" || e.key === "X" || e.key === "ч" || e.key === "Ч") {
+          e.preventDefault();
+          triggerMiss(false);
+        }
+      });
+
+      // Блокировка жеста pinch-to-zoom на iOS / сенсорных экранах
+      document.addEventListener("gesturestart", (e) => {
+        e.preventDefault();
+      }, { passive: false });
+    }
+
     // =========================================================================
-    // 11. ИНИЦИАЛИЗАЦИЯ ПРИЛОЖЕНИЯ
+    // 10. ИНИЦИАЛИЗАЦИЯ ПРИЛОЖЕНИЯ
     // =========================================================================
     window.addEventListener("DOMContentLoaded", () => {
       if (TelegramBridge.isTelegram && dom.tmaStatusBadge) {
@@ -1091,8 +1942,55 @@
     });
   </script>
 
+  <!-- Модальное окно входа в кабинет админа по паролю 31050210 -->
+  <div
+    id="adminAuthModal"
+    class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-sm p-4"
+  >
+    <div class="w-full max-w-sm bg-slate-900 border-2 border-fuchsia-400/60 rounded-3xl p-6 shadow-2xl">
+      <div class="text-center mb-4">
+        <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-fuchsia-500/20 border border-fuchsia-400/40 text-2xl mb-2">
+          🔐
+        </div>
+        <h3 class="text-xl font-black text-white">Кабинет админа</h3>
+        <p class="text-xs sm:text-sm text-slate-300 mt-1">
+          Введите пароль ведущего для управления раундами и ответами
+        </p>
+      </div>
+
+      <input
+        id="adminPasswordInput"
+        type="password"
+        inputmode="numeric"
+        placeholder="Пароль админа"
+        class="w-full px-4 py-3 rounded-2xl bg-slate-950 border border-slate-600 focus:border-fuchsia-400 focus:outline-none text-white font-black text-center text-lg tracking-widest mb-2"
+      />
+
+      <p id="adminAuthError" class="hidden text-xs font-extrabold text-rose-400 text-center mb-3">
+        Неверный пароль
+      </p>
+
+      <div class="grid grid-cols-2 gap-2.5 mt-3">
+        <button
+          id="adminAuthCancelBtn"
+          type="button"
+          class="py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm border border-slate-700"
+        >
+          Отмена
+        </button>
+        <button
+          id="adminAuthSubmitBtn"
+          type="button"
+          class="py-3 rounded-2xl bg-gradient-to-r from-fuchsia-500 to-purple-500 hover:brightness-110 text-white font-black text-sm shadow-lg"
+        >
+          Войти
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- =========================================================================
-       12. СИНХРОНИЗАЦИЯ СОСТОЯНИЯ ЧЕРЕЗ FIREBASE CLOUD FIRESTORE (group-5305)
+       11. СИНХРОНИЗАЦИЯ СОСТОЯНИЯ ЧЕРЕЗ FIREBASE CLOUD FIRESTORE (group-5305)
        ========================================================================= -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
@@ -1124,10 +2022,10 @@
       return {
         screen: state.screen,
         teamCount: state.teamCount,
-        teams: state.teams.map((t) => ({
-          id: t.id,
-          name: t.name,
-          score: t.score
+        teams: state.teams.slice(0, state.teamCount).map((t, idx) => ({
+          id: idx,
+          name: (t.name || "").trim() || DEFAULT_TEAM_NAMES[idx],
+          score: typeof t.score === "number" ? t.score : 0
         })),
         activeTeamId: state.activeTeamId,
         currentRoundIndex: state.currentRoundIndex,
@@ -1192,16 +2090,14 @@
             const revealed = Array.isArray(r.revealed) && r.revealed.length === roundData.answers.length
               ? r.revealed.map(Boolean)
               : roundData.answers.map(() => false);
-            const bank = typeof r.bank === "number"
-              ? r.bank
-              : roundData.answers.reduce((sum, ans, i) => sum + (revealed[i] ? ans.points : 0), 0);
+            const bank = roundData.answers.reduce((sum, ans, i) => sum + (revealed[i] ? ans.points : 0), 0);
 
             return {
               stage: r.stage === 2 ? 2 : 1,
               duelWinnerTeamId: typeof r.duelWinnerTeamId === "number" ? r.duelWinnerTeamId : null,
               duelLeftTeamId: typeof r.duelLeftTeamId === "number" ? r.duelLeftTeamId : 0,
               duelRightTeamId: typeof r.duelRightTeamId === "number" ? r.duelRightTeamId : 1,
-              bank,
+              bank: typeof r.bank === "number" ? r.bank : bank,
               revealed
             };
           });
@@ -1217,6 +2113,8 @@
         if (hasInitializedSnapshot && remote.lastUpdatedBy && remote.lastUpdatedBy !== clientId) {
           if (missTriggerCounter > prevMissCount) {
             triggerMiss(true);
+          } else if (state.screen === "game" && getCurrentRoundState().stage === 2 && getCurrentRoundState().bank > 0) {
+            SoundFX.playCardFlip();
           }
         }
         hasInitializedSnapshot = true;
