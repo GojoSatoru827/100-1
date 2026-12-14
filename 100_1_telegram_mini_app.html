@@ -1,0 +1,1587 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>100 к 1 — Telegram Mini App</title>
+  <!-- Подключаем официальный Telegram Web App SDK -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <!-- Подключаем Tailwind CSS и шрифт Inter -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <style>
+    /* Переменные адаптации под Telegram Mini App и безопасные зоны */
+    :root {
+      --tg-viewport-height: 100dvh;
+      --tg-safe-top: env(safe-area-inset-top, 0px);
+      --tg-safe-bottom: env(safe-area-inset-bottom, 0px);
+      --tg-safe-left: env(safe-area-inset-left, 0px);
+      --tg-safe-right: env(safe-area-inset-right, 0px);
+      --show-bg-top: #070b19;
+      --show-bg-mid: #0b1229;
+      --show-bg-bot: #060914;
+      --show-accent: #f59e0b;
+    }
+
+    /* Отключение случайного выделения текста, зума и нежелательных жестов */
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+
+    /* Разрешаем выделение и ввод текста только внутри полей названий команд */
+    input, textarea {
+      user-select: text;
+      -webkit-user-select: text;
+      touch-action: auto;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: var(--tg-viewport-height);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--show-bg-top);
+      color: #f8fafc;
+      overscroll-behavior: none;
+      overflow-x: hidden;
+      padding-top: var(--tg-safe-top);
+      padding-bottom: var(--tg-safe-bottom);
+      padding-left: var(--tg-safe-left);
+      padding-right: var(--tg-safe-right);
+    }
+
+    /* Контрастный фон телешоу «100 к 1» с учётом темы Telegram */
+    .tv-backdrop {
+      background:
+        radial-gradient(circle at 14% 14%, rgba(56, 189, 248, 0.16), transparent 44%),
+        radial-gradient(circle at 86% 18%, rgba(245, 158, 11, 0.16), transparent 44%),
+        radial-gradient(circle at 50% 88%, rgba(99, 102, 241, 0.18), transparent 55%),
+        linear-gradient(180deg, var(--show-bg-top) 0%, var(--show-bg-mid) 55%, var(--show-bg-bot) 100%);
+    }
+
+    /* 3D-переворот карточек ответов */
+    .flip-card {
+      perspective: 1100px;
+      cursor: pointer;
+    }
+
+    .flip-card-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      min-height: 112px;
+      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      transform-style: preserve-3d;
+    }
+
+    .flip-card.is-flipped .flip-card-inner {
+      transform: rotateY(180deg);
+    }
+
+    .flip-card-front,
+    .flip-card-back {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      border-radius: 1.25rem;
+    }
+
+    .flip-card-back {
+      transform: rotateY(180deg);
+    }
+
+    /* Анимация появления крупного красного креста промаха */
+    @keyframes missPopIn {
+      0% {
+        opacity: 0;
+        transform: scale(0.42) rotate(-14deg);
+      }
+      60% {
+        opacity: 1;
+        transform: scale(1.08) rotate(3deg);
+      }
+      100% {
+        opacity: 1;
+        transform: scale(1) rotate(0deg);
+      }
+    }
+
+    .miss-animate-in {
+      animation: missPopIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Пульсация победителя дуэли */
+    @keyframes winnerPulse {
+      0%, 100% {
+        box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.7), 0 20px 45px rgba(250, 204, 21, 0.28);
+      }
+      50% {
+        box-shadow: 0 0 0 14px rgba(250, 204, 21, 0), 0 24px 55px rgba(250, 204, 21, 0.42);
+      }
+    }
+
+    .duel-winner-glow {
+      animation: winnerPulse 1.5s infinite;
+    }
+
+    /* Анимация всплывающего уведомления при передаче банка */
+    @keyframes bankToastAnim {
+      0% {
+        opacity: 0;
+        transform: translateY(14px) scale(0.95);
+      }
+      18% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+      82% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+      100% {
+        opacity: 0;
+        transform: translateY(-10px) scale(0.97);
+      }
+    }
+
+    .toast-animate {
+      animation: bankToastAnim 2.1s ease forwards;
+    }
+  </style>
+</head>
+<body class="tv-backdrop flex flex-col">
+
+  <!-- Основной контейнер приложения -->
+  <div id="app" class="flex-1 flex flex-col w-full max-w-[1600px] mx-auto px-3 sm:px-6 py-3 sm:py-4 gap-3 sm:gap-4">
+
+    <!-- ВЕРХНЯЯ ПАНЕЛЬ: Навигация по 5 раундам + индикатор TMA + кнопки звука и настроек -->
+    <header class="flex flex-wrap items-center justify-between gap-2.5 sm:gap-4 bg-slate-900/85 border border-slate-700/75 rounded-2xl px-3 sm:px-5 py-2.5 backdrop-blur-md shadow-xl z-20">
+      <!-- Левая / центральная часть: логотип, статус Telegram Mini App и переключатель раундов 1-5 -->
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3 flex-1 min-w-[240px]">
+        <div class="flex items-center gap-2 pr-2 border-r border-slate-700/80">
+          <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 font-black text-sm sm:text-base tracking-tight shadow">
+            100 к 1
+          </span>
+          <!-- Индикатор статуса Telegram Mini App (отображается, если открыто внутри Telegram) -->
+          <span
+            id="tmaStatusBadge"
+            class="hidden items-center gap-1.5 px-2.5 py-1 rounded-xl bg-sky-500/15 border border-sky-400/40 text-sky-300 text-xs font-extrabold tracking-wide"
+            title="Запущено в Telegram Web App"
+          >
+            <span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
+            <span>TG Mini App</span>
+          </span>
+        </div>
+
+        <!-- Навигация по 5 раундам -->
+        <nav id="roundNav" aria-label="Навигация по раундам" class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+          <!-- Генерируется динамически -->
+        </nav>
+      </div>
+
+      <!-- Правый верхний угол: Звук и Настройки команд -->
+      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+        <button
+          id="soundToggleBtn"
+          type="button"
+          class="flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-xl font-bold text-sm sm:text-base border transition-colors bg-slate-800 hover:bg-slate-700 border-slate-600 text-emerald-300 shadow"
+          aria-label="Включить или выключить звук"
+        >
+          <span id="soundIcon" class="text-lg sm:text-xl leading-none">🔊</span>
+          <span id="soundLabel" class="hidden md:inline">Звук: ВКЛ</span>
+        </button>
+
+        <button
+          id="settingsBtn"
+          type="button"
+          class="flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-xl font-bold text-sm sm:text-base border transition-colors bg-slate-800 hover:bg-slate-700 border-amber-400/50 text-amber-300 shadow"
+          aria-label="Вернуться к настройкам команд"
+        >
+          <span class="text-lg sm:text-xl leading-none">⚙️</span>
+          <span>Команды</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ЭКРАН 1: НАСТРОЙКА ПЕРЕД ИГРОЙ -->
+    <main id="setupScreen" class="flex-1 flex items-center justify-center py-2 sm:py-6">
+      <div class="w-full max-w-4xl bg-slate-900/90 border border-slate-700/80 rounded-3xl p-5 sm:p-8 shadow-2xl backdrop-blur-md">
+        <div class="text-center mb-6 sm:mb-8">
+          <div class="inline-block px-4 py-1 rounded-full bg-sky-500/15 border border-sky-400/30 text-sky-300 text-xs sm:text-sm font-bold uppercase tracking-wider mb-2">
+            Подготовка к игре
+          </div>
+          <h1 class="text-2xl sm:text-4xl font-black tracking-tight text-white">
+            Настройка команд «100 к 1»
+          </h1>
+          <p class="text-slate-300 text-sm sm:text-base mt-1.5">
+            Выберите количество команд от 2 до 5, задайте названия и запускайте игру
+          </p>
+        </div>
+
+        <!-- Выбор количества команд (2–5) -->
+        <div class="mb-7">
+          <label class="block text-sm sm:text-base font-extrabold uppercase tracking-wider text-amber-300 mb-3 text-center">
+            Количество команд
+          </label>
+          <div id="teamCountSelector" class="grid grid-cols-4 gap-2.5 sm:gap-4 max-w-xl mx-auto">
+            <button type="button" data-count="2" class="team-count-btn py-3.5 sm:py-4 rounded-2xl text-xl sm:text-2xl font-black border-2 transition-all shadow-lg">2</button>
+            <button type="button" data-count="3" class="team-count-btn py-3.5 sm:py-4 rounded-2xl text-xl sm:text-2xl font-black border-2 transition-all shadow-lg">3</button>
+            <button type="button" data-count="4" class="team-count-btn py-3.5 sm:py-4 rounded-2xl text-xl sm:text-2xl font-black border-2 transition-all shadow-lg">4</button>
+            <button type="button" data-count="5" class="team-count-btn py-3.5 sm:py-4 rounded-2xl text-xl sm:text-2xl font-black border-2 transition-all shadow-lg">5</button>
+          </div>
+        </div>
+
+        <!-- Редактирование названий команд -->
+        <div class="mb-8">
+          <label class="block text-sm sm:text-base font-extrabold uppercase tracking-wider text-sky-300 mb-3 text-center">
+            Названия команд
+          </label>
+          <div id="teamInputsContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+            <!-- Генерируется динамически -->
+          </div>
+        </div>
+
+        <!-- Кнопка «Начать игру» -->
+        <div class="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
+          <button
+            id="startGameBtn"
+            type="button"
+            class="w-full sm:w-auto min-w-[260px] px-8 py-4 sm:py-5 rounded-2xl bg-gradient-to-r from-emerald-400 via-teal-400 to-sky-400 hover:brightness-110 active:scale-[0.99] text-slate-950 font-black text-xl sm:text-2xl tracking-tight shadow-xl shadow-emerald-500/20 transition-all"
+          >
+            Начать игру →
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- ЭКРАН 2: ИГРОВОЙ ПРОЦЕСС (ЭТАП 1 «ДУЭЛЬ КНОПОК» И ЭТАП 2 «ВОПРОС И ОТВЕТЫ») -->
+    <main id="gameScreen" class="hidden flex-1 flex flex-col justify-between gap-3 sm:gap-4">
+
+      <!-- ЭТАП 1: ДУЭЛЬ КНОПОК -->
+      <section id="stage1Section" class="flex-1 flex flex-col justify-between gap-3 sm:gap-5">
+        <!-- Верхняя плашка этапа 1 -->
+        <div class="bg-slate-900/90 border border-slate-700/80 rounded-3xl p-4 sm:p-6 shadow-xl backdrop-blur-md">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <div class="flex items-center gap-2.5">
+              <span class="px-3 py-1 rounded-xl bg-amber-400/20 border border-amber-400/40 text-amber-300 font-black text-xs sm:text-sm uppercase tracking-wider">
+                Этап 1 • Дуэль кнопок
+              </span>
+              <span id="stage1RoundBadge" class="text-slate-300 font-bold text-sm sm:text-base">
+                Раунд 1 из 5
+              </span>
+            </div>
+
+            <!-- Статус дуэли -->
+            <div id="duelStatusBadge" class="px-3.5 py-1.5 rounded-xl bg-sky-500/15 border border-sky-400/30 text-sky-200 font-extrabold text-xs sm:text-sm">
+              Кнопки готовы к нажатию!
+            </div>
+          </div>
+
+          <!-- Вопрос для ведущего -->
+          <div class="text-center py-1 sm:py-2">
+            <div class="text-xs uppercase tracking-widest text-slate-400 font-bold mb-1">Вопрос раунда</div>
+            <h2 id="stage1QuestionText" class="text-xl sm:text-3xl lg:text-4xl font-black text-white leading-tight">
+              <!-- Текст вопроса -->
+            </h2>
+          </div>
+
+          <!-- Быстрый выбор двух дуэлянтов, если команд больше 2 -->
+          <div id="duelMatchupSelector" class="hidden mt-4 pt-4 border-t border-slate-800 flex flex-col lg:flex-row items-center justify-center gap-3 sm:gap-6">
+            <div class="flex items-center gap-2.5 flex-wrap justify-center">
+              <span class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-sky-300">Левая кнопка:</span>
+              <div id="leftDuelPicker" class="flex items-center gap-1.5 flex-wrap justify-center"></div>
+            </div>
+
+            <div class="hidden lg:block text-slate-500 font-black text-lg">VS</div>
+
+            <div class="flex items-center gap-2.5 flex-wrap justify-center">
+              <span class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-amber-300">Правая кнопка:</span>
+              <div id="rightDuelPicker" class="flex items-center gap-1.5 flex-wrap justify-center"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Две большие сенсорные дуэльные кнопки по левому и правому краям экрана -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 flex-1 min-h-[250px] sm:min-h-[310px]">
+          <!-- ЛЕВАЯ КНОПКА ДУЭЛИ -->
+          <button
+            id="duelLeftBtn"
+            type="button"
+            class="group relative flex flex-col items-center justify-center p-6 sm:p-10 rounded-3xl border-4 border-sky-400/75 bg-gradient-to-br from-sky-600/45 via-blue-700/35 to-slate-900/95 hover:from-sky-500/55 hover:to-slate-900 text-center shadow-2xl transition-all min-h-[155px] sm:min-h-[230px]"
+          >
+            <span class="text-xs sm:text-sm font-black uppercase tracking-widest px-3.5 py-1 rounded-full bg-sky-400/20 text-sky-200 border border-sky-300/30 mb-3">
+              Левая кнопка
+            </span>
+            <span id="duelLeftTeamName" class="text-3xl sm:text-5xl font-black text-white tracking-tight drop-shadow">
+              Команда 1
+            </span>
+            <span id="duelLeftSubtext" class="mt-3 text-sm sm:text-base font-bold text-sky-200/90">
+              Нажмите первым!
+            </span>
+          </button>
+
+          <!-- ПРАВАЯ КНОПКА ДУЭЛИ -->
+          <button
+            id="duelRightBtn"
+            type="button"
+            class="group relative flex flex-col items-center justify-center p-6 sm:p-10 rounded-3xl border-4 border-amber-400/75 bg-gradient-to-br from-amber-500/40 via-orange-600/30 to-slate-900/95 hover:from-amber-400/50 hover:to-slate-900 text-center shadow-2xl transition-all min-h-[155px] sm:min-h-[230px]"
+          >
+            <span class="text-xs sm:text-sm font-black uppercase tracking-widest px-3.5 py-1 rounded-full bg-amber-400/20 text-amber-200 border border-amber-300/30 mb-3">
+              Правая кнопка
+            </span>
+            <span id="duelRightTeamName" class="text-3xl sm:text-5xl font-black text-white tracking-tight drop-shadow">
+              Команда 2
+            </span>
+            <span id="duelRightSubtext" class="mt-3 text-sm sm:text-base font-bold text-amber-200/90">
+              Нажмите первым!
+            </span>
+          </button>
+        </div>
+
+        <!-- Нижняя панель управления Этапом 1 -->
+        <div class="flex flex-wrap items-center justify-center gap-3 sm:gap-4 bg-slate-900/85 border border-slate-700/80 rounded-2xl p-3.5 sm:p-4 backdrop-blur-md">
+          <button
+            id="replayDuelBtn"
+            type="button"
+            class="flex items-center justify-center gap-2 px-5 sm:px-6 py-3.5 sm:py-4 rounded-2xl bg-slate-800 hover:bg-slate-700 border-2 border-slate-600 text-white font-extrabold text-base sm:text-lg shadow-lg transition-all"
+          >
+            <span>↻</span>
+            <span>Переиграть дуэль</span>
+          </button>
+
+          <button
+            id="openBoardBtn"
+            type="button"
+            class="flex items-center justify-center gap-2.5 px-7 sm:px-9 py-3.5 sm:py-4 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-400 hover:brightness-110 text-slate-950 font-black text-base sm:text-xl shadow-xl shadow-amber-500/20 transition-all"
+          >
+            <span>Открыть вопрос и табло</span>
+            <span>→</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- ЭТАП 2: ВОПРОС И ОТВЕТЫ -->
+      <section id="stage2Section" class="hidden flex-1 flex flex-col justify-between gap-3 sm:gap-4">
+        <!-- Верхняя шапка этапа 2: Вопрос + Банк раунда -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-stretch">
+          <!-- Карточка вопроса -->
+          <div class="lg:col-span-8 bg-slate-900/90 border border-slate-700/80 rounded-3xl p-4 sm:p-6 flex flex-col justify-center shadow-xl backdrop-blur-md">
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <span class="text-xs sm:text-sm font-black uppercase tracking-wider text-sky-400">
+                Раунд <span id="stage2RoundNum">1</span> из 5 • Этап 2
+              </span>
+              <button
+                id="backToDuelBtn"
+                type="button"
+                class="text-xs sm:text-sm font-bold px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors"
+              >
+                ← К дуэли кнопок
+              </button>
+            </div>
+            <h2 id="stage2QuestionText" class="text-xl sm:text-2xl lg:text-3xl font-black text-white leading-snug">
+              <!-- Вопрос -->
+            </h2>
+          </div>
+
+          <!-- Счётчик «Банк раунда» -->
+          <div class="lg:col-span-4 bg-gradient-to-br from-amber-500/20 via-orange-500/15 to-slate-900/95 border-2 border-amber-400/60 rounded-3xl p-4 sm:p-6 flex flex-col items-center justify-center text-center shadow-xl">
+            <span class="text-xs sm:text-sm font-black uppercase tracking-widest text-amber-300">
+              Банк раунда
+            </span>
+            <div id="roundBankValue" class="text-4xl sm:text-5xl lg:text-6xl font-black text-amber-400 mt-1 tabular-nums drop-shadow">
+              0
+            </div>
+            <span class="text-xs text-amber-200/80 font-semibold mt-1">
+              баллов за открытые ответы
+            </span>
+          </div>
+        </div>
+
+        <!-- Табло из 6 переворачивающихся карточек ответов (1–6) -->
+        <div id="answersGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 my-1">
+          <!-- Генерируется динамически (6 карточек) -->
+        </div>
+
+        <!-- Панель действий Этапа 2: Промах (X) и Отдать банк команде -->
+        <div class="flex flex-wrap items-center justify-between gap-3 sm:gap-4 bg-slate-900/90 border border-slate-700/80 rounded-2xl p-3 sm:p-4 backdrop-blur-md shadow-xl">
+          <div class="flex items-center gap-2.5 sm:gap-3 flex-wrap">
+            <button
+              id="missBtn"
+              type="button"
+              class="flex items-center justify-center gap-2 px-5 sm:px-7 py-3.5 sm:py-4 rounded-2xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white font-black text-base sm:text-xl shadow-lg shadow-rose-900/50 border border-rose-400/40 transition-all"
+            >
+              <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-white/20 font-black">✕</span>
+              <span>Промах (X)</span>
+            </button>
+
+            <span class="hidden xl:inline text-xs text-slate-400 font-semibold">
+              Клавиши <kbd class="px-2 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-200">1</kbd>–<kbd class="px-2 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-200">6</kbd> — открыть ответ, <kbd class="px-2 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-200">X</kbd> — промах
+            </span>
+          </div>
+
+          <div class="flex items-center gap-2.5 sm:gap-3 flex-wrap ml-auto">
+            <button
+              id="awardBankBtn"
+              type="button"
+              class="flex items-center justify-center gap-2.5 px-6 sm:px-8 py-3.5 sm:py-4 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-400 hover:brightness-110 text-slate-950 font-black text-base sm:text-xl shadow-lg shadow-emerald-500/25 transition-all"
+            >
+              <span>🏆</span>
+              <span>Отдать банк команде</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- НИЖНЯЯ ПАНЕЛЬ: Карточки всех команд с названиями и счётом -->
+      <section aria-label="Счёт команд" class="bg-slate-900/90 border border-slate-700/80 rounded-3xl p-3 sm:p-4 shadow-2xl backdrop-blur-md">
+        <div class="flex items-center justify-between gap-2 mb-2.5 px-1">
+          <span class="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+            Команды (нажмите на карточку, чтобы выбрать активную команду)
+          </span>
+          <span id="activeTeamIndicator" class="text-xs sm:text-sm font-extrabold text-emerald-300">
+            Активна: Команда 1
+          </span>
+        </div>
+        <div id="teamsScoreboard" class="grid gap-2.5 sm:gap-3">
+          <!-- Генерируется динамически -->
+        </div>
+      </section>
+    </main>
+
+  </div>
+
+  <!-- ОВЕРЛЕЙ ПРОМАХА (КРУПНЫЙ КРАСНЫЙ КРЕСТ ПО ЦЕНТРУ ЭКРАНА) -->
+  <div
+    id="missOverlay"
+    class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
+  >
+    <div id="missCrossBox" class="miss-animate-in flex flex-col items-center justify-center p-8 sm:p-12 rounded-3xl bg-red-950/95 border-4 border-red-500 shadow-[0_0_100px_rgba(239,68,68,0.8)]">
+      <svg class="w-36 h-36 sm:w-52 sm:h-52 text-red-500 drop-shadow-[0_0_25px_rgba(239,68,68,0.95)]" viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="14" stroke-linecap="round">
+        <line x1="26" y1="26" x2="94" y2="94" />
+        <line x1="94" y1="26" x2="26" y2="94" />
+      </svg>
+      <div class="mt-4 text-3xl sm:text-5xl font-black uppercase tracking-widest text-red-300">
+        Промах!
+      </div>
+    </div>
+  </div>
+
+  <!-- ВСПЛЫВАЮЩЕЕ УВЕДОМЛЕНИЕ О ПЕРЕДАЧЕ БАНКА -->
+  <div id="bankToast" class="hidden fixed bottom-24 left-1/2 -translate-x-1/2 z-40 pointer-events-none px-4 w-full max-w-md">
+    <div id="bankToastContent" class="toast-animate bg-emerald-400 text-slate-950 font-black text-base sm:text-lg px-6 py-3.5 rounded-2xl shadow-2xl text-center border-2 border-emerald-200">
+      <!-- Сообщение -->
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. БАЗА ВОПРОСОВ И ОТВЕТОВ (РОВНО 5 ВОПРОСОВ ПО 6 ВАРИАНТОВ С БАЛЛАМИ)
+    // =========================================================================
+    const ROUNDS_DATA = [
+      {
+        id: 1,
+        question: "Главная причина, почему люди увольняются на самом деле?",
+        answers: [
+          { text: "Низкая зарплата", points: 32 },
+          { text: "Токсичный начальник", points: 24 },
+          { text: "Выгорание и переработки", points: 17 },
+          { text: "Нет роста и развития", points: 12 },
+          { text: "Скучная рутина", points: 9 },
+          { text: "Плохой коллектив", points: 6 }
+        ]
+      },
+      {
+        id: 2,
+        question: "Что сотрудник делает на работе, когда думает, что никто не видит?",
+        answers: [
+          { text: "Сидит в соцсетях и мемах", points: 34 },
+          { text: "Пьёт чай или кофе", points: 21 },
+          { text: "Имитирует бурную деятельность", points: 16 },
+          { text: "Залипает в телефон", points: 13 },
+          { text: "Спит или дремлет", points: 9 },
+          { text: "Ищет новую работу", points: 7 }
+        ]
+      },
+      {
+        id: 3,
+        question: "Самая частая отмазка при опоздании на работу?",
+        answers: [
+          { text: "Пробки", points: 35 },
+          { text: "Плохо сработал будильник", points: 22 },
+          { text: "Проблемы с транспортом", points: 16 },
+          { text: "Плохо себя чувствовал", points: 11 },
+          { text: "Задержали дома", points: 10 },
+          { text: "Собака съела отчёт", points: 6 }
+        ]
+      },
+      {
+        id: 4,
+        question: "Что люди делают в первую очередь, когда приходит зарплата?",
+        answers: [
+          { text: "Закрывают долги, кредиты и коммуналку", points: 33 },
+          { text: "Покупают еду и продукты", points: 22 },
+          { text: "Радуют себя покупками", points: 18 },
+          { text: "Откладывают или инвестируют", points: 12 },
+          { text: "Переводят родным", points: 9 },
+          { text: "Проверяют, точно ли всё пришло", points: 6 }
+        ]
+      },
+      {
+        id: 5,
+        question: "Как понять, что начальник в плохом настроении?",
+        answers: [
+          { text: "Говорит сухо и односложно", points: 32 },
+          { text: "Не здоровается или проходит мимо", points: 24 },
+          { text: "Начинает придираться к мелочам", points: 18 },
+          { text: "Громко вздыхает и хлопает дверью", points: 12 },
+          { text: "Пишет капсом или ставит точку", points: 8 },
+          { text: "Закрывается в кабинете", points: 6 }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // 2. ИНТЕГРАЦИЯ TELEGRAM WEB APP SDK (БЕЗОПАСНАЯ ДЛЯ БРАУЗЕРА И TMA)
+    // =========================================================================
+    const TelegramBridge = (() => {
+      const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+      const isInsideTelegram = Boolean(tg && tg.initData !== undefined && (tg.platform && tg.platform !== "unknown" || tg.version));
+
+      function syncViewportHeight() {
+        const stableH = tg && typeof tg.viewportStableHeight === "number" && tg.viewportStableHeight > 0
+          ? tg.viewportStableHeight
+          : (tg && typeof tg.viewportHeight === "number" && tg.viewportHeight > 0
+            ? tg.viewportHeight
+            : window.innerHeight);
+        document.documentElement.style.setProperty("--tg-viewport-height", `${stableH}px`);
+      }
+
+      function applyTheme() {
+        if (!tg || !tg.themeParams) return;
+        const p = tg.themeParams;
+        const isLight = tg.colorScheme === "light";
+
+        // Сохраняем контрастную стилистику игрового шоу, но учитываем оттенки темы Telegram
+        if (isLight && p.bg_color) {
+          document.documentElement.style.setProperty("--show-bg-top", "#0b132b");
+          document.documentElement.style.setProperty("--show-bg-mid", "#132247");
+          document.documentElement.style.setProperty("--show-bg-bot", "#080e20");
+        }
+        if (p.button_color) {
+          document.documentElement.style.setProperty("--show-accent", p.button_color);
+        }
+        try {
+          if (typeof tg.setHeaderColor === "function") {
+            tg.setHeaderColor("#070b19");
+          }
+          if (typeof tg.setBackgroundColor === "function") {
+            tg.setBackgroundColor("#070b19");
+          }
+        } catch (_) {
+          // Игнорируем неподдерживаемые методы старых клиентов
+        }
+      }
+
+      function init(onBackPressed) {
+        syncViewportHeight();
+
+        if (!tg) {
+          window.addEventListener("resize", syncViewportHeight);
+          return;
+        }
+
+        try {
+          tg.ready();
+        } catch (_) {}
+
+        try {
+          tg.expand();
+        } catch (_) {}
+
+        // Поддержка полноэкранного режима при наличии в версии SDK
+        try {
+          if (typeof tg.requestFullscreen === "function") {
+            tg.requestFullscreen();
+          }
+        } catch (_) {}
+
+        applyTheme();
+
+        try {
+          tg.onEvent("viewportChanged", syncViewportHeight);
+          tg.onEvent("themeChanged", applyTheme);
+        } catch (_) {}
+
+        window.addEventListener("resize", syncViewportHeight);
+
+        // Настройка системной кнопки «Назад» Telegram Mini App
+        if (tg.BackButton && typeof onBackPressed === "function") {
+          try {
+            tg.BackButton.onClick(onBackPressed);
+          } catch (_) {}
+        }
+      }
+
+      function updateBackButton(visible) {
+        if (!tg || !tg.BackButton) return;
+        try {
+          if (visible) {
+            tg.BackButton.show();
+          } else {
+            tg.BackButton.hide();
+          }
+        } catch (_) {}
+      }
+
+      function hapticImpact(style = "medium") {
+        if (!tg || !tg.HapticFeedback) return;
+        try {
+          tg.HapticFeedback.impactOccurred(style);
+        } catch (_) {}
+      }
+
+      function hapticNotification(type = "success") {
+        if (!tg || !tg.HapticFeedback) return;
+        try {
+          tg.HapticFeedback.notificationOccurred(type);
+        } catch (_) {}
+      }
+
+      return {
+        isTelegram: isInsideTelegram,
+        init,
+        updateBackButton,
+        hapticImpact,
+        hapticNotification
+      };
+    })();
+
+    // =========================================================================
+    // 3. ЗВУКОВЫЕ ЭФФЕКТЫ НА WEB AUDIO API (БЕЗ ВНЕШНИХ ФАЙЛОВ)
+    // =========================================================================
+    const SoundFX = (() => {
+      let ctx = null;
+      let enabled = true;
+
+      function ensureContext() {
+        if (!ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            ctx = new AudioCtx();
+          }
+        }
+        if (ctx && ctx.state === "suspended") {
+          ctx.resume().catch(() => {});
+        }
+        return ctx;
+      }
+
+      function setEnabled(val) {
+        enabled = Boolean(val);
+        if (enabled) {
+          ensureContext();
+        }
+      }
+
+      function isEnabled() {
+        return enabled;
+      }
+
+      // Звонок победы в дуэли кнопок (яркий двойной гонг/звонок)
+      function playDuelBell() {
+        if (!enabled) return;
+        const audio = ensureContext();
+        if (!audio) return;
+
+        const now = audio.currentTime;
+        const freqs = [880, 1174.66, 1760];
+        freqs.forEach((f, idx) => {
+          const osc = audio.createOscillator();
+          const gain = audio.createGain();
+          osc.type = idx === 0 ? "triangle" : "sine";
+          osc.frequency.setValueAtTime(f, now);
+          osc.frequency.exponentialRampToValueAtTime(f * 1.015, now + 0.45);
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.22 / (idx + 1), now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.65);
+
+          osc.connect(gain);
+          gain.connect(audio.destination);
+          osc.start(now);
+          osc.stop(now + 0.68);
+        });
+      }
+
+      // Звук открытия карточки ответа (восходящий аккорд табло)
+      function playCardFlip() {
+        if (!enabled) return;
+        const audio = ensureContext();
+        if (!audio) return;
+
+        const now = audio.currentTime;
+        const notes = [523.25, 659.25, 783.99];
+        notes.forEach((freq, i) => {
+          const osc = audio.createOscillator();
+          const gain = audio.createGain();
+          const start = now + i * 0.055;
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(freq, start);
+
+          gain.gain.setValueAtTime(0.001, start);
+          gain.gain.linearRampToValueAtTime(0.18, start + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.24);
+
+          osc.connect(gain);
+          gain.connect(audio.destination);
+          osc.start(start);
+          osc.stop(start + 0.26);
+        });
+      }
+
+      // Звуковой сигнал «Промаха» (X) — низкий двойной сигнал ошибки
+      function playMissBuzz() {
+        if (!enabled) return;
+        const audio = ensureContext();
+        if (!audio) return;
+
+        const now = audio.currentTime;
+        [0, 0.22].forEach((offset) => {
+          const osc = audio.createOscillator();
+          const gain = audio.createGain();
+          const start = now + offset;
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(155, start);
+          osc.frequency.linearRampToValueAtTime(118, start + 0.19);
+
+          gain.gain.setValueAtTime(0.001, start);
+          gain.gain.linearRampToValueAtTime(0.22, start + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.2);
+
+          osc.connect(gain);
+          gain.connect(audio.destination);
+          osc.start(start);
+          osc.stop(start + 0.21);
+        });
+      }
+
+      // Звук передачи банка команде (торжественный фанфарный перебор)
+      function playBankAward() {
+        if (!enabled) return;
+        const audio = ensureContext();
+        if (!audio) return;
+
+        const now = audio.currentTime;
+        const fanfare = [523.25, 659.25, 783.99, 1046.5];
+        fanfare.forEach((freq, i) => {
+          const osc = audio.createOscillator();
+          const gain = audio.createGain();
+          const start = now + i * 0.08;
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(freq, start);
+
+          gain.gain.setValueAtTime(0.001, start);
+          gain.gain.linearRampToValueAtTime(0.2, start + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.35);
+
+          osc.connect(gain);
+          gain.connect(audio.destination);
+          osc.start(start);
+          osc.stop(start + 0.37);
+        });
+      }
+
+      return {
+        setEnabled,
+        isEnabled,
+        playDuelBell,
+        playCardFlip,
+        playMissBuzz,
+        playBankAward
+      };
+    })();
+
+    // =========================================================================
+    // 4. СОСТОЯНИЕ ИГРЫ
+    // =========================================================================
+    const DEFAULT_TEAM_NAMES = ["Команда 1", "Команда 2", "Команда 3", "Команда 4", "Команда 5"];
+
+    function createInitialRoundsState() {
+      return ROUNDS_DATA.map((r) => ({
+        stage: 1, // 1 — Дуэль кнопок, 2 — Вопрос и ответы
+        duelWinnerTeamId: null, // ID победителя дуэли или null
+        duelLeftTeamId: 0,
+        duelRightTeamId: 1,
+        bank: 0,
+        revealed: r.answers.map(() => false)
+      }));
+    }
+
+    const state = {
+      screen: "setup", // "setup" | "game"
+      teamCount: 2,
+      teams: [
+        { id: 0, name: "Команда 1", score: 0 },
+        { id: 1, name: "Команда 2", score: 0 }
+      ],
+      activeTeamId: 0,
+      currentRoundIndex: 0, // 0..4 (Раунды 1–5)
+      rounds: createInitialRoundsState()
+    };
+
+    let missTimeoutId = null;
+    let toastTimeoutId = null;
+
+    // =========================================================================
+    // 5. ССЫЛКИ НА DOM-ЭЛЕМЕНТЫ
+    // =========================================================================
+    const dom = {
+      tmaStatusBadge: document.getElementById("tmaStatusBadge"),
+      roundNav: document.getElementById("roundNav"),
+      soundToggleBtn: document.getElementById("soundToggleBtn"),
+      soundIcon: document.getElementById("soundIcon"),
+      soundLabel: document.getElementById("soundLabel"),
+      settingsBtn: document.getElementById("settingsBtn"),
+
+      setupScreen: document.getElementById("setupScreen"),
+      teamCountSelector: document.getElementById("teamCountSelector"),
+      teamInputsContainer: document.getElementById("teamInputsContainer"),
+      startGameBtn: document.getElementById("startGameBtn"),
+
+      gameScreen: document.getElementById("gameScreen"),
+      stage1Section: document.getElementById("stage1Section"),
+      stage1RoundBadge: document.getElementById("stage1RoundBadge"),
+      duelStatusBadge: document.getElementById("duelStatusBadge"),
+      stage1QuestionText: document.getElementById("stage1QuestionText"),
+      duelMatchupSelector: document.getElementById("duelMatchupSelector"),
+      leftDuelPicker: document.getElementById("leftDuelPicker"),
+      rightDuelPicker: document.getElementById("rightDuelPicker"),
+      duelLeftBtn: document.getElementById("duelLeftBtn"),
+      duelLeftTeamName: document.getElementById("duelLeftTeamName"),
+      duelLeftSubtext: document.getElementById("duelLeftSubtext"),
+      duelRightBtn: document.getElementById("duelRightBtn"),
+      duelRightTeamName: document.getElementById("duelRightTeamName"),
+      duelRightSubtext: document.getElementById("duelRightSubtext"),
+      replayDuelBtn: document.getElementById("replayDuelBtn"),
+      openBoardBtn: document.getElementById("openBoardBtn"),
+
+      stage2Section: document.getElementById("stage2Section"),
+      stage2RoundNum: document.getElementById("stage2RoundNum"),
+      stage2QuestionText: document.getElementById("stage2QuestionText"),
+      backToDuelBtn: document.getElementById("backToDuelBtn"),
+      roundBankValue: document.getElementById("roundBankValue"),
+      answersGrid: document.getElementById("answersGrid"),
+      missBtn: document.getElementById("missBtn"),
+      awardBankBtn: document.getElementById("awardBankBtn"),
+
+      activeTeamIndicator: document.getElementById("activeTeamIndicator"),
+      teamsScoreboard: document.getElementById("teamsScoreboard"),
+
+      missOverlay: document.getElementById("missOverlay"),
+      missCrossBox: document.getElementById("missCrossBox"),
+      bankToast: document.getElementById("bankToast"),
+      bankToastContent: document.getElementById("bankToastContent")
+    };
+
+    // =========================================================================
+    // 6. ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ РЕНДЕРА И УПРАВЛЕНИЯ СОСТОЯНИЕМ
+    // =========================================================================
+    function getCurrentRoundState() {
+      return state.rounds[state.currentRoundIndex];
+    }
+
+    function getCurrentRoundData() {
+      return ROUNDS_DATA[state.currentRoundIndex];
+    }
+
+    function ensureValidDuelPair(roundState) {
+      const maxIdx = state.teams.length - 1;
+      if (roundState.duelLeftTeamId > maxIdx) roundState.duelLeftTeamId = 0;
+      if (roundState.duelRightTeamId > maxIdx) roundState.duelRightTeamId = Math.min(1, maxIdx);
+      if (state.teams.length >= 2 && roundState.duelLeftTeamId === roundState.duelRightTeamId) {
+        roundState.duelRightTeamId = roundState.duelLeftTeamId === 0 ? 1 : 0;
+      }
+    }
+
+    function showToast(message, variant = "success") {
+      if (toastTimeoutId) {
+        clearTimeout(toastTimeoutId);
+      }
+      dom.bankToastContent.textContent = message;
+      dom.bankToastContent.className = "toast-animate font-black text-base sm:text-lg px-6 py-3.5 rounded-2xl shadow-2xl text-center border-2 " + (
+        variant === "warn"
+          ? "bg-amber-400 text-slate-950 border-amber-200"
+          : "bg-emerald-400 text-slate-950 border-emerald-200"
+      );
+      dom.bankToast.classList.remove("hidden");
+      void dom.bankToastContent.offsetWidth;
+      toastTimeoutId = setTimeout(() => {
+        dom.bankToast.classList.add("hidden");
+      }, 2100);
+    }
+
+    function updateTelegramBackButtonState() {
+      // На стартовом экране настроек BackButton скрываем; на экране игры показываем для возврата на шаг/экран
+      TelegramBridge.updateBackButton(state.screen === "game");
+    }
+
+    function handleSystemOrScreenBack() {
+      if (state.screen !== "game") return;
+      const roundState = getCurrentRoundState();
+      if (roundState.stage === 2) {
+        roundState.stage = 1;
+        renderAll();
+      } else {
+        openSetupScreen();
+      }
+    }
+
+    function renderSoundButton() {
+      const on = SoundFX.isEnabled();
+      dom.soundIcon.textContent = on ? "🔊" : "🔇";
+      dom.soundLabel.textContent = on ? "Звук: ВКЛ" : "Звук: ВЫКЛ";
+      dom.soundToggleBtn.className =
+        "flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-xl font-bold text-sm sm:text-base border transition-colors shadow " +
+        (on
+          ? "bg-slate-800 hover:bg-slate-700 border-slate-600 text-emerald-300"
+          : "bg-slate-900 hover:bg-slate-800 border-rose-500/50 text-rose-300");
+    }
+
+    // Навигация по 5 раундам сверху
+    function renderRoundNav() {
+      dom.roundNav.innerHTML = "";
+      ROUNDS_DATA.forEach((roundItem, idx) => {
+        const isActive = state.screen === "game" && state.currentRoundIndex === idx;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = `Раунд ${roundItem.id}`;
+        btn.className =
+          "px-3 sm:px-4 py-2 rounded-xl font-extrabold text-xs sm:text-sm transition-all border " +
+          (isActive
+            ? "bg-gradient-to-r from-amber-400 to-orange-400 text-slate-950 border-amber-200 shadow-md shadow-amber-500/20 scale-[1.02]"
+            : "bg-slate-800/90 hover:bg-slate-700 text-slate-200 border-slate-700");
+
+        // Мгновенное срабатывание через pointerdown
+        btn.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          selectRound(idx);
+        });
+        // Резервный клик для клавиатуры/доступности
+        btn.addEventListener("click", (e) => {
+          if (e.detail === 0) selectRound(idx);
+        });
+
+        dom.roundNav.appendChild(btn);
+      });
+    }
+
+    // Экран настройки команд (2–5 команд)
+    function renderSetupScreen() {
+      dom.setupScreen.classList.remove("hidden");
+      dom.gameScreen.classList.add("hidden");
+
+      document.querySelectorAll(".team-count-btn").forEach((btn) => {
+        const count = Number(btn.dataset.count);
+        const active = count === state.teamCount;
+        btn.className =
+          "team-count-btn py-3.5 sm:py-4 rounded-2xl text-xl sm:text-2xl font-black border-2 transition-all shadow-lg " +
+          (active
+            ? "bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 border-amber-200 scale-[1.03]"
+            : "bg-slate-800/90 hover:bg-slate-700 text-slate-200 border-slate-700");
+      });
+
+      dom.teamInputsContainer.innerHTML = "";
+      for (let i = 0; i < state.teamCount; i++) {
+        const currentTeam = state.teams[i] || { id: i, name: DEFAULT_TEAM_NAMES[i], score: 0 };
+        const wrapper = document.createElement("div");
+        wrapper.className = "flex items-center gap-3 bg-slate-800/80 border border-slate-700 rounded-2xl p-3";
+
+        const badge = document.createElement("span");
+        badge.className = "w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/40 text-sky-300 font-black flex items-center justify-center shrink-0";
+        badge.textContent = String(i + 1);
+
+        const input = document.createElement("input");
+        input.type = "text";
+        input.maxLength = 24;
+        input.value = currentTeam.name;
+        input.placeholder = DEFAULT_TEAM_NAMES[i];
+        input.className = "w-full bg-slate-950/70 border border-slate-600 focus:border-amber-400 focus:outline-none rounded-xl px-3.5 py-2.5 text-white font-bold text-base sm:text-lg";
+        input.addEventListener("input", (e) => {
+          if (!state.teams[i]) {
+            state.teams[i] = { id: i, name: "", score: 0 };
+          }
+          state.teams[i].name = e.target.value;
+        });
+
+        wrapper.appendChild(badge);
+        wrapper.appendChild(input);
+        dom.teamInputsContainer.appendChild(wrapper);
+      }
+    }
+
+    function setTeamCount(count) {
+      state.teamCount = count;
+      const nextTeams = [];
+      for (let i = 0; i < count; i++) {
+        const existing = state.teams[i];
+        nextTeams.push({
+          id: i,
+          name: existing ? existing.name : DEFAULT_TEAM_NAMES[i],
+          score: existing ? existing.score : 0
+        });
+      }
+      state.teams = nextTeams;
+      if (state.activeTeamId >= count) {
+        state.activeTeamId = 0;
+      }
+      state.rounds.forEach((r) => ensureValidDuelPair(r));
+      renderSetupScreen();
+    }
+
+    function startGame() {
+      // Нормализуем пустые названия команд
+      state.teams = state.teams.slice(0, state.teamCount).map((t, idx) => ({
+        id: idx,
+        name: (t.name || "").trim() || DEFAULT_TEAM_NAMES[idx],
+        score: t.score || 0
+      }));
+      if (state.activeTeamId >= state.teams.length) {
+        state.activeTeamId = 0;
+      }
+      state.screen = "game";
+      TelegramBridge.hapticImpact("medium");
+      renderAll();
+    }
+
+    function openSetupScreen() {
+      state.screen = "setup";
+      renderAll();
+    }
+
+    function selectRound(roundIndex) {
+      if (roundIndex < 0 || roundIndex >= ROUNDS_DATA.length) return;
+      state.currentRoundIndex = roundIndex;
+      state.screen = "game";
+      // При переходе на раунд игра всегда начинается с Этапа 1 (2 кнопки дуэли)
+      state.rounds[roundIndex].stage = 1;
+      TelegramBridge.hapticImpact("light");
+      renderAll();
+    }
+
+    // =========================================================================
+    // 7. ЭТАП 1: ДУЭЛЬ КНОПОК
+    // =========================================================================
+    function renderStage1() {
+      const roundData = getCurrentRoundData();
+      const roundState = getCurrentRoundState();
+      ensureValidDuelPair(roundState);
+
+      dom.stage1Section.classList.remove("hidden");
+      dom.stage2Section.classList.add("hidden");
+
+      dom.stage1RoundBadge.textContent = `Раунд ${roundData.id} из ${ROUNDS_DATA.length}`;
+      dom.stage1QuestionText.textContent = roundData.question;
+
+      const leftTeam = state.teams[roundState.duelLeftTeamId] || state.teams[0];
+      const rightTeam = state.teams[roundState.duelRightTeamId] || state.teams[1] || state.teams[0];
+
+      dom.duelLeftTeamName.textContent = leftTeam.name;
+      dom.duelRightTeamName.textContent = rightTeam.name;
+
+      // Селектор дуэлянтов, если команд больше 2
+      if (state.teams.length > 2) {
+        dom.duelMatchupSelector.classList.remove("hidden");
+        renderMatchupPickers(roundState);
+      } else {
+        dom.duelMatchupSelector.classList.add("hidden");
+      }
+
+      const winnerId = roundState.duelWinnerTeamId;
+      const hasWinner = winnerId !== null && winnerId !== undefined;
+
+      // Сброс классов победителя / заблокированной кнопки
+      dom.duelLeftBtn.classList.remove("duel-winner-glow", "opacity-40", "scale-[0.98]");
+      dom.duelRightBtn.classList.remove("duel-winner-glow", "opacity-40", "scale-[0.98]");
+
+      if (!hasWinner) {
+        dom.duelStatusBadge.textContent = "Кнопки готовы к нажатию!";
+        dom.duelStatusBadge.className = "px-3.5 py-1.5 rounded-xl bg-sky-500/15 border border-sky-400/30 text-sky-200 font-extrabold text-xs sm:text-sm";
+        dom.duelLeftBtn.disabled = false;
+        dom.duelRightBtn.disabled = false;
+        dom.duelLeftSubtext.textContent = "Нажмите первым!";
+        dom.duelRightSubtext.textContent = "Нажмите первым!";
+      } else {
+        const winnerTeam = state.teams[winnerId];
+        dom.duelStatusBadge.textContent = `Победитель дуэли: ${winnerTeam ? winnerTeam.name : ""}`;
+        dom.duelStatusBadge.className = "px-3.5 py-1.5 rounded-xl bg-amber-400/25 border border-amber-300 text-amber-200 font-black text-xs sm:text-sm";
+
+        if (winnerId === leftTeam.id) {
+          dom.duelLeftBtn.classList.add("duel-winner-glow");
+          dom.duelLeftSubtext.textContent = "🏆 Победитель! Назначена активной";
+          dom.duelRightBtn.classList.add("opacity-40", "scale-[0.98]");
+          dom.duelRightBtn.disabled = true;
+          dom.duelRightSubtext.textContent = "Кнопка заблокирована";
+        } else if (winnerId === rightTeam.id) {
+          dom.duelRightBtn.classList.add("duel-winner-glow");
+          dom.duelRightSubtext.textContent = "🏆 Победитель! Назначена активной";
+          dom.duelLeftBtn.classList.add("opacity-40", "scale-[0.98]");
+          dom.duelLeftBtn.disabled = true;
+          dom.duelLeftSubtext.textContent = "Кнопка заблокирована";
+        } else {
+          // Если победила команда вне текущей пары — блокируем обе дуэльные кнопки до переигровки
+          dom.duelLeftBtn.disabled = true;
+          dom.duelRightBtn.disabled = true;
+          dom.duelLeftBtn.classList.add("opacity-45");
+          dom.duelRightBtn.classList.add("opacity-45");
+        }
+      }
+    }
+
+    function renderMatchupPickers(roundState) {
+      dom.leftDuelPicker.innerHTML = "";
+      dom.rightDuelPicker.innerHTML = "";
+
+      state.teams.forEach((team) => {
+        const leftChip = document.createElement("button");
+        leftChip.type = "button";
+        leftChip.textContent = team.name;
+        const isLeft = team.id === roundState.duelLeftTeamId;
+        leftChip.className =
+          "px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold border transition-all " +
+          (isLeft
+            ? "bg-sky-400 text-slate-950 border-sky-200 shadow"
+            : "bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600");
+        leftChip.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          if (roundState.duelWinnerTeamId !== null) return;
+          roundState.duelLeftTeamId = team.id;
+          if (roundState.duelRightTeamId === team.id) {
+            const alt = state.teams.find((t) => t.id !== team.id);
+            if (alt) roundState.duelRightTeamId = alt.id;
+          }
+          renderStage1();
+        });
+        dom.leftDuelPicker.appendChild(leftChip);
+
+        const rightChip = document.createElement("button");
+        rightChip.type = "button";
+        rightChip.textContent = team.name;
+        const isRight = team.id === roundState.duelRightTeamId;
+        rightChip.className =
+          "px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold border transition-all " +
+          (isRight
+            ? "bg-amber-400 text-slate-950 border-amber-200 shadow"
+            : "bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600");
+        rightChip.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          if (roundState.duelWinnerTeamId !== null) return;
+          roundState.duelRightTeamId = team.id;
+          if (roundState.duelLeftTeamId === team.id) {
+            const alt = state.teams.find((t) => t.id !== team.id);
+            if (alt) roundState.duelLeftTeamId = alt.id;
+          }
+          renderStage1();
+        });
+        dom.rightDuelPicker.appendChild(rightChip);
+      });
+    }
+
+    function handleDuelPress(side) {
+      const roundState = getCurrentRoundState();
+      if (state.screen !== "game" || roundState.stage !== 1) return;
+      if (roundState.duelWinnerTeamId !== null) return;
+
+      const winnerTeamId = side === "left" ? roundState.duelLeftTeamId : roundState.duelRightTeamId;
+      roundState.duelWinnerTeamId = winnerTeamId;
+      state.activeTeamId = winnerTeamId;
+
+      SoundFX.playDuelBell();
+      TelegramBridge.hapticNotification("success");
+      renderStage1();
+      renderScoreboard();
+    }
+
+    function replayDuel() {
+      const roundState = getCurrentRoundState();
+      roundState.duelWinnerTeamId = null;
+      TelegramBridge.hapticImpact("light");
+      renderStage1();
+    }
+
+    function openStage2Board() {
+      const roundState = getCurrentRoundState();
+      roundState.stage = 2;
+      TelegramBridge.hapticImpact("medium");
+      renderAll();
+    }
+
+    // =========================================================================
+    // 8. ЭТАП 2: ВОПРОС, БАНК РАУНДА И 6 КАРТОЧЕК ОТВЕТОВ
+    // =========================================================================
+    function recalculateBank(roundState, roundData) {
+      roundState.bank = roundData.answers.reduce((sum, ans, idx) => {
+        return sum + (roundState.revealed[idx] ? ans.points : 0);
+      }, 0);
+    }
+
+    function revealAnswerCard(index) {
+      const roundData = getCurrentRoundData();
+      const roundState = getCurrentRoundState();
+      if (state.screen !== "game" || roundState.stage !== 2) return;
+      if (index < 0 || index >= roundData.answers.length) return;
+      if (roundState.revealed[index]) return;
+
+      roundState.revealed[index] = true;
+      recalculateBank(roundState, roundData);
+
+      SoundFX.playCardFlip();
+      TelegramBridge.hapticImpact("medium");
+      renderStage2();
+    }
+
+    function renderStage2() {
+      const roundData = getCurrentRoundData();
+      const roundState = getCurrentRoundState();
+
+      dom.stage1Section.classList.add("hidden");
+      dom.stage2Section.classList.remove("hidden");
+
+      dom.stage2RoundNum.textContent = String(roundData.id);
+      dom.stage2QuestionText.textContent = roundData.question;
+      dom.roundBankValue.textContent = String(roundState.bank);
+
+      dom.answersGrid.innerHTML = "";
+      roundData.answers.forEach((ans, idx) => {
+        const isFlipped = Boolean(roundState.revealed[idx]);
+        const cardNum = idx + 1;
+
+        const cardEl = document.createElement("div");
+        cardEl.className = "flip-card" + (isFlipped ? " is-flipped" : "");
+        cardEl.setAttribute("role", "button");
+        cardEl.setAttribute("tabindex", "0");
+        cardEl.setAttribute("aria-label", `Ответ ${cardNum}`);
+
+        cardEl.innerHTML = `
+          <div class="flip-card-inner">
+            <!-- Лицевая сторона закрытой карточки -->
+            <div class="flip-card-front bg-gradient-to-r from-indigo-900/90 via-blue-900/85 to-slate-900 border-2 border-sky-400/50 hover:border-amber-400 flex items-center justify-between px-5 sm:px-6 py-4 shadow-lg">
+              <div class="flex items-center gap-4">
+                <span class="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-amber-400 text-slate-950 font-black text-xl sm:text-2xl flex items-center justify-center shadow">
+                  ${cardNum}
+                </span>
+                <span class="text-slate-200 font-extrabold text-base sm:text-xl tracking-wide">
+                  Открыть ответ №${cardNum}
+                </span>
+              </div>
+              <span class="px-3 py-1 rounded-xl bg-slate-950/60 border border-slate-700 text-sky-300 font-black text-sm sm:text-base">
+                ${cardNum}
+              </span>
+            </div>
+
+            <!-- Обратная сторона открытого ответа -->
+            <div class="flip-card-back bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-400 text-slate-950 border-2 border-amber-200 flex items-center justify-between px-5 sm:px-6 py-4 shadow-xl">
+              <div class="flex items-center gap-3.5 pr-3">
+                <span class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-950 text-amber-300 font-black text-base sm:text-lg flex items-center justify-center shrink-0">
+                  ${cardNum}
+                </span>
+                <span class="font-black text-lg sm:text-2xl leading-tight">
+                  ${ans.text}
+                </span>
+              </div>
+              <div class="shrink-0 px-3.5 sm:px-4 py-1.5 rounded-2xl bg-slate-950 text-amber-300 font-black text-xl sm:text-3xl tabular-nums shadow">
+                ${ans.points}
+              </div>
+            </div>
+          </div>
+        `;
+
+        // Мгновенное срабатывание через pointerdown
+        cardEl.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          revealAnswerCard(idx);
+        });
+
+        cardEl.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            revealAnswerCard(idx);
+          }
+        });
+
+        dom.answersGrid.appendChild(cardEl);
+      });
+    }
+
+    // Кнопка «Промах (X)» — крупный красный крест по центру экрана + звуковой сигнал ошибки
+    function triggerMiss() {
+      SoundFX.playMissBuzz();
+      TelegramBridge.hapticNotification("error");
+
+      if (missTimeoutId) {
+        clearTimeout(missTimeoutId);
+      }
+
+      dom.missOverlay.classList.remove("hidden");
+      dom.missCrossBox.classList.remove("miss-animate-in");
+      void dom.missCrossBox.offsetWidth;
+      dom.missCrossBox.classList.add("miss-animate-in");
+
+      missTimeoutId = setTimeout(() => {
+        dom.missOverlay.classList.add("hidden");
+      }, 1150);
+    }
+
+    // Кнопка «Отдать банк команде» — прибавляет банк к активной команде и обнуляет банк
+    function awardBankToActiveTeam() {
+      const roundState = getCurrentRoundState();
+      const bankAmount = roundState.bank;
+      const activeTeam = state.teams[state.activeTeamId] || state.teams[0];
+
+      if (!activeTeam) return;
+
+      if (bankAmount <= 0) {
+        showToast("Банк раунда пока пуст (0 баллов)", "warn");
+        return;
+      }
+
+      activeTeam.score += bankAmount;
+      roundState.bank = 0;
+
+      SoundFX.playBankAward();
+      TelegramBridge.hapticNotification("success");
+      showToast(`+${bankAmount} баллов передано команде «${activeTeam.name}»!`, "success");
+
+      renderStage2();
+      renderScoreboard();
+    }
+
+    // =========================================================================
+    // 9. КАРТОЧКИ КОМАНД ВНИЗУ ЭКРАНА
+    // =========================================================================
+    function renderScoreboard() {
+      const activeTeam = state.teams[state.activeTeamId] || state.teams[0];
+      dom.activeTeamIndicator.textContent = activeTeam ? `Активна: ${activeTeam.name}` : "";
+
+      const colsClass =
+        state.teams.length === 2
+          ? "grid-cols-2"
+          : state.teams.length === 3
+            ? "grid-cols-1 sm:grid-cols-3"
+            : state.teams.length === 4
+              ? "grid-cols-2 lg:grid-cols-4"
+              : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5";
+
+      dom.teamsScoreboard.className = `grid gap-2.5 sm:gap-3 ${colsClass}`;
+      dom.teamsScoreboard.innerHTML = "";
+
+      state.teams.forEach((team) => {
+        const isActive = team.id === state.activeTeamId;
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className =
+          "flex items-center justify-between gap-3 px-4 py-3 sm:py-3.5 rounded-2xl border-2 text-left transition-all shadow-lg " +
+          (isActive
+            ? "bg-gradient-to-r from-emerald-500/25 via-teal-500/20 to-slate-900 border-emerald-400 ring-2 ring-emerald-400/50 scale-[1.01]"
+            : "bg-slate-800/80 hover:bg-slate-800 border-slate-700 text-slate-200");
+
+        card.innerHTML = `
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              ${isActive ? '<span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"></span>' : ""}
+              <span class="font-extrabold text-sm sm:text-lg truncate ${isActive ? "text-emerald-200" : "text-white"}">
+                ${team.name}
+              </span>
+            </div>
+            <span class="text-[11px] uppercase tracking-wider font-bold ${isActive ? "text-emerald-300" : "text-slate-400"}">
+              ${isActive ? "Активная команда" : "Нажмите для выбора"}
+            </span>
+          </div>
+          <div class="shrink-0 px-3 py-1 rounded-xl font-black text-xl sm:text-2xl tabular-nums ${
+            isActive ? "bg-emerald-400 text-slate-950" : "bg-slate-950/70 text-amber-300 border border-slate-700"
+          }">
+            ${team.score}
+          </div>
+        `;
+
+        // Мгновенный выбор активной команды при касании/клике
+        card.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          state.activeTeamId = team.id;
+          TelegramBridge.hapticImpact("light");
+          renderScoreboard();
+        });
+
+        card.addEventListener("click", (e) => {
+          if (e.detail === 0) {
+            state.activeTeamId = team.id;
+            renderScoreboard();
+          }
+        });
+
+        dom.teamsScoreboard.appendChild(card);
+      });
+    }
+
+    function renderAll() {
+      renderSoundButton();
+      renderRoundNav();
+      updateTelegramBackButtonState();
+
+      if (state.screen === "setup") {
+        renderSetupScreen();
+      } else {
+        dom.setupScreen.classList.add("hidden");
+        dom.gameScreen.classList.remove("hidden");
+
+        const roundState = getCurrentRoundState();
+        if (roundState.stage === 1) {
+          renderStage1();
+        } else {
+          renderStage2();
+        }
+        renderScoreboard();
+      }
+    }
+
+    // =========================================================================
+    // 10. ОБРАБОТЧИКИ СОБЫТИЙ (POINTERDOWN, КЛАВИАТУРА, ЗАПРЕТ ЗУМА)
+    // =========================================================================
+    function bindEvents() {
+      // Переключатель звука в правом верхнем углу
+      dom.soundToggleBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        SoundFX.setEnabled(!SoundFX.isEnabled());
+        renderSoundButton();
+      });
+
+      // Кнопка возврата к настройкам команд в правом верхнем углу
+      dom.settingsBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        openSetupScreen();
+      });
+
+      // Выбор количества команд (2–5)
+      dom.teamCountSelector.querySelectorAll(".team-count-btn").forEach((btn) => {
+        btn.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          setTeamCount(Number(btn.dataset.count));
+        });
+      });
+
+      // Кнопка «Начать игру»
+      dom.startGameBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        startGame();
+      });
+
+      // Левая и правая кнопки дуэли
+      dom.duelLeftBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        handleDuelPress("left");
+      });
+
+      dom.duelRightBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        handleDuelPress("right");
+      });
+
+      // Кнопки Этапа 1
+      dom.replayDuelBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        replayDuel();
+      });
+
+      dom.openBoardBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        openStage2Board();
+      });
+
+      // Возврат к дуэли кнопок из Этапа 2
+      dom.backToDuelBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        const roundState = getCurrentRoundState();
+        roundState.stage = 1;
+        renderAll();
+      });
+
+      // Кнопка «Промах (X)»
+      dom.missBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        triggerMiss();
+      });
+
+      // Закрытие оверлея промаха по нажатию
+      dom.missOverlay.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        dom.missOverlay.classList.add("hidden");
+      });
+
+      // Кнопка «Отдать банк команде»
+      dom.awardBankBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        awardBankToActiveTeam();
+      });
+
+      // Защита от pinch-zoom (двухпальцевый жест) на сенсорных экранах
+      document.addEventListener("touchmove", (e) => {
+        if (e.touches && e.touches.length > 1) {
+          e.preventDefault();
+        }
+      }, { passive: false });
+
+      // Защита от double-tap zoom на iOS / интерактивных панелях
+      let lastTouchEnd = 0;
+      document.addEventListener("touchend", (e) => {
+        const now = Date.now();
+        if (now - lastTouchEnd <= 280) {
+          e.preventDefault();
+        }
+        lastTouchEnd = now;
+      }, { passive: false });
+
+      // Клавиатурное управление: клавиши 1–6 открывают карточки ответов, X — промах
+      window.addEventListener("keydown", (e) => {
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+        if (tag === "input" || tag === "textarea") return;
+
+        if (state.screen === "game") {
+          const roundState = getCurrentRoundState();
+          if (roundState.stage === 2) {
+            if (["1", "2", "3", "4", "5", "6"].includes(e.key)) {
+              e.preventDefault();
+              revealAnswerCard(Number(e.key) - 1);
+            } else if (e.key === "x" || e.key === "X" || e.key === "х" || e.key === "Х") {
+              e.preventDefault();
+              triggerMiss();
+            }
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // 11. ИНИЦИАЛИЗАЦИЯ ПРИЛОЖЕНИЯ
+    // =========================================================================
+    window.addEventListener("DOMContentLoaded", () => {
+      if (TelegramBridge.isTelegram && dom.tmaStatusBadge) {
+        dom.tmaStatusBadge.classList.remove("hidden");
+        dom.tmaStatusBadge.classList.add("inline-flex");
+      }
+
+      TelegramBridge.init(handleSystemOrScreenBack);
+      bindEvents();
+      renderAll();
+    });
+  </script>
+</body>
+</html>
